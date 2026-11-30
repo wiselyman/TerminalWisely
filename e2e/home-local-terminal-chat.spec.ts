@@ -548,7 +548,8 @@ test("Home Desktop opens FileWisely with both Markdown and text entry paths", as
   await page.getByTestId("dock-app-filewisely").click();
   await expect(page.getByTestId("editorwisely-window")).toBeVisible();
   await expect(page.getByTestId("markwisely-home")).toBeVisible();
-  await expect(page.getByTestId("filewisely-open-text")).toBeVisible();
+  await expect(page.getByTestId("filewisely-open-text")).toHaveCount(0);
+  await expect(page.getByTestId("markwisely-open-document")).toHaveText(/Open file/);
   await expect(page.getByTestId("dock-app-filewisely")).toBeVisible();
 });
 
@@ -558,9 +559,9 @@ test("FileWisely opens text files through its unified workspace picker", async (
   await api.openHome();
   await page.getByTestId("local-fs-tool").click();
   await page.getByTestId("dock-app-filewisely").click();
-  await page.getByTestId("filewisely-open-text").click();
-  await page.getByTestId("editorwisely-open-document").click();
-  await expect(page.getByTestId("editorwisely-file-picker")).toBeVisible();
+  await page.getByTestId("markwisely-open-document").click();
+  await page.getByRole("dialog", { name: "Choose folder" }).getByRole("button", { name: "Use this folder" }).click();
+  await expect(page.getByRole("dialog", { name: "Open file" }).getByTestId("markwisely-file-entry").filter({ hasText: "e2e-file.txt" })).toBeVisible();
 });
 
 test("EditorWisely tree opens multiple files as tabs without losing the active document", async ({ page }) => {
@@ -685,7 +686,6 @@ test("EditorWisely keeps saved contents when the document is closed and reopened
 
   await page.getByRole("button", { name: "Close editor-persist.txt" }).click();
   await expect(page.getByTestId("markwisely-home")).toBeVisible();
-  await page.getByTestId("filewisely-open-text").click();
   await api.openEditorWiselyDocument("/tmp/editor-persist.txt");
   await expect(page.getByTestId("editorwisely-editor").locator(".cm-content"))
     .toHaveText("after save", { timeout: 3000 });
@@ -701,8 +701,7 @@ test("EditorWisely picker reopens in the directory of the last opened file", asy
   await expect(page.getByTestId("editorwisely-editor").locator(".cm-content"))
     .toHaveText("echo ok", { timeout: 3000 });
   await page.getByRole("button", { name: "Close main.sh" }).click();
-  await page.getByTestId("filewisely-open-text").click();
-  await page.getByTestId("editorwisely-open-document").click();
+  await page.getByTestId("markwisely-open-document").click();
   await expect(page.getByTestId("local-fs-crumb-src")).toHaveAttribute("title", "/tmp/project/src");
 });
 

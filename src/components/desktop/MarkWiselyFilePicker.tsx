@@ -12,7 +12,7 @@ type Props = {
   sessionId?: string;
   target?: DesktopTarget;
   mode: "file" | "directory";
-  fileFilter?: "markdown" | "text";
+  fileFilter?: "markdown" | "text" | "all";
   initialPath?: string;
   onSelect: (path: string) => void;
   onCancel: () => void;
@@ -58,7 +58,7 @@ export function MarkWiselyFilePicker({ sessionId, target, mode, fileFilter = "ma
       role="dialog"
       aria-modal="true"
       data-testid={fileFilter === "text" ? "editorwisely-file-picker" : "markwisely-picker"}
-      aria-label={t(mode === "file" ? (fileFilter === "text" ? "editor.openTitle" : "markwisely.openTitle") : "markwisely.chooseFolder")}
+      aria-label={t(mode === "file" ? (fileFilter === "text" ? "editor.openTitle" : fileFilter === "all" ? "fileWisely.openFile" : "markwisely.openTitle") : "markwisely.chooseFolder")}
     >
       <header className="markwisely-picker-head">
         <button
@@ -70,7 +70,7 @@ export function MarkWiselyFilePicker({ sessionId, target, mode, fileFilter = "ma
         >
           <X aria-hidden="true" size={18} />
         </button>
-        <strong>{mode === "file" ? t(fileFilter === "text" ? "editor.openTitle" : "markwisely.openTitle") : t("markwisely.chooseFolder")}</strong>
+        <strong>{mode === "file" ? t(fileFilter === "text" ? "editor.openTitle" : fileFilter === "all" ? "fileWisely.openFile" : "markwisely.openTitle") : t("markwisely.chooseFolder")}</strong>
       </header>
       <div className="local-fs-toolbar markwisely-picker-toolbar">
         <div className="local-fs-tool-group">
@@ -139,7 +139,7 @@ export function MarkWiselyFilePicker({ sessionId, target, mode, fileFilter = "ma
           )) : null}
           {!loading && !error && visibleEntries.length === 0 ? (
             <div className="markwisely-empty">
-              {mode === "directory" ? t("localFs.empty") : t("markwisely.noMarkdownFiles")}
+              {mode === "directory" || fileFilter !== "markdown" ? t("localFs.empty") : t("markwisely.noMarkdownFiles")}
             </div>
           ) : null}
         </div>

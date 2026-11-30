@@ -292,3 +292,40 @@ test.describe("FileWisely content chrome", () => {
     expect(Math.abs(textTops[0] - textTops[1])).toBeLessThanOrEqual(1);
   });
 });
+
+test.describe("FileWisely welcome", () => {
+  test("opens text and Markdown from one picker and lists both as recent files", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openHome();
+    await api.seedLocalText("/tmp/welcome-note.txt", "welcome text");
+    await api.seedLocalText("/tmp/welcome-note.md", "# Welcome");
+    await openLocalFileWisely(page);
+    await expect(page.getByTestId("filewisely-open-text")).toHaveCount(0);
+
+    const openFromWelcome = async (name: string) => {
+      await page.getByTestId("markwisely-open-document").click();
+      await page.getByRole("dialog", { name: "Choose folder" }).getByRole("button", { name: "Use this folder" }).click();
+      const picker = page.getByRole("dialog", { name: "Open file" });
+      await picker.getByTestId("markwisely-file-entry").filter({ hasText: name }).click();
+    };
+
+    await page.getByTestId("markwisely-open-document").click();
+    await page.getByRole("dialog", { name: "Choose folder" }).getByRole("button", { name: "Use this folder" }).click();
+    const picker = page.getByRole("dialog", { name: "Open file" });
+    await expect(picker.getByTestId("markwisely-file-entry").filter({ hasText: "welcome-note.txt" })).toBeVisible();
+    await expect(picker.getByTestId("markwisely-file-entry").filter({ hasText: "welcome-note.md" })).toBeVisible();
+    await picker.getByTestId("markwisely-file-entry").filter({ hasText: "welcome-note.txt" }).click();
+    await expect(page.getByTestId("editorwisely-editor").locator(".cm-content")).toHaveText("welcome text");
+
+    await page.getByRole("button", { name: "Close welcome-note.txt" }).click();
+    await openFromWelcome("welcome-note.md");
+    await expect(page.getByTestId("markwisely-editor-view")).toBeVisible();
+
+    await page.getByRole("button", { name: "Close welcome-note.md" }).click();
+    const recents = page.getByTestId("markwisely-recent");
+    await expect(recents).toHaveCount(2);
+    await expect(recents.nth(0)).toContainText("welcome-note.md");
+    await expect(recents.nth(1)).toContainText("welcome-note.txt");
+  });
+});

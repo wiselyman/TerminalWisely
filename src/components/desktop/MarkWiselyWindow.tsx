@@ -14,6 +14,8 @@ import { flushPreviewEditor } from "../../lib/previewEditorFlush";
 import { useMarkWiselyStore } from "../../stores/markWiselyStore";
 import { FileWiselyIcon, MarkWiselyIcon } from "../WorkspaceToolIcons";
 import { desktopTargetKey, type DesktopTarget } from "../../lib/desktopTarget";
+import { editorWiselyDirectoryForPath, readEditorWiselyRecentRecords } from "../../lib/editorWiselyRecents";
+import { mergeFileWiselyRecents } from "../../lib/fileWiselyRecents";
 import { createLocalPath, listLocalDirectory, listLocalRoots, parentLocalPath, writeLocalBytes, writeLocalText } from "../../lib/localFsApi";
 import { normalizeMarkWiselyExportPath } from "../../lib/markWiselyExportPath";
 import { exportDocument as exportMarkdownDocument, importDocumentFromPath } from "../../lib/markdownImportExport/adapters";
@@ -23,12 +25,12 @@ import { countMarkdown } from "../../lib/markdownStatistics";
 import { scopeEditorCss } from "../../lib/markdownEditor/preferences";
 import { useMarkWiselyPreferencesStore } from "../../stores/markWiselyPreferencesStore";
 
-type Props = { target?: DesktopTarget; sessionId?: string; hostKey?: string; sessionTitle?: string | null; embedded?: boolean; showTabs?: boolean; onOpenText?: () => void };
+type Props = { target?: DesktopTarget; sessionId?: string; hostKey?: string; sessionTitle?: string | null; embedded?: boolean; showTabs?: boolean; onOpenFile?: (path: string) => void };
 type View = "start" | "create" | "create-folder" | "open-folder" | "open" | "workspace-folder" | "save-as-folder" | "save-as" | "edit";
 const EMPTY_RECENTS: ReturnType<ReturnType<typeof useMarkWiselyStore.getState>["getRecentFiles"]> = [];
 const EMPTY_DOCUMENTS: ReturnType<ReturnType<typeof useMarkWiselyStore.getState>["getDocuments"]> = [];
 
-export function MarkWiselyWindow({ target, sessionId, hostKey, sessionTitle, embedded = false, showTabs = true, onOpenText }: Props) {
+export function MarkWiselyWindow({ target, sessionId, hostKey, sessionTitle, embedded = false, showTabs = true, onOpenFile }: Props) {
   const activeTarget = target ?? { kind: "ssh" as const, sessionId: sessionId ?? "" };
   const targetKey = desktopTargetKey(activeTarget);
   const activeHostKey = activeTarget.kind === "local" ? "local" : hostKey ?? sessionId ?? "";
@@ -55,6 +57,7 @@ export function MarkWiselyWindow({ target, sessionId, hostKey, sessionTitle, emb
   const [sourceMode, setSourceMode] = useState(false);
   const [folderDialogReturnView, setFolderDialogReturnView] = useState<"start" | "create">("start");
   const [filePickerReturnView, setFilePickerReturnView] = useState<"start" | "edit">("start");
+  const [openAnyFile, setOpenAnyFile] = useState(false);
   const [workspaceRoots, setWorkspaceRoots] = useState<Record<string, string>>({});
   const openRevision = useMarkWiselyStore((state) => state.openRevisions[targetKey] ?? 0);
   const seenOpenRevision = useRef(openRevision);
@@ -62,6 +65,7 @@ export function MarkWiselyWindow({ target, sessionId, hostKey, sessionTitle, emb
   const openDocuments = useMarkWiselyStore((state) => state.openDocuments[targetKey] ?? EMPTY_DOCUMENTS);
   const activeDocumentId = useMarkWiselyStore((state) => state.activeDocumentIds[targetKey] ?? null);
   const recents = useMarkWiselyStore((state) => state.recentFiles[activeHostKey] ?? EMPTY_RECENTS);
+  const welcomeRecents = embedded && onOpenFile ? mergeFileWiselyRecents(recents, readEditorWiselyRecentRecords(activeTarget)) : recents;
   const openDocument = useMarkWiselyStore((state) => state.openDocument);
   const createDocument = useMarkWiselyStore((state) => state.createDocument);
   const saveAsDocument = useMarkWiselyStore((state) => state.saveAsDocument);
@@ -344,6 +348,7 @@ export function MarkWiselyWindow({ target, sessionId, hostKey, sessionTitle, emb
   const openMarkdownPicker = async (from: "file" | "folder" | "workspace-root") => {
     if (dirty && !(await save())) return;
     setError(null);
+    setOpenAnyFile(false);
     setFilePickerReturnView(view === "edit" ? "edit" : "start");
     setView(from === "file" ? "open" : from === "workspace-root" ? "workspace-folder" : "open-folder");
   };
@@ -644,17 +649,25 @@ export function MarkWiselyWindow({ target, sessionId, hostKey, sessionTitle, emb
               <FilePlus2 aria-hidden="true" />
               <span>{t("markwisely.newDocument")}</span>
             </button>
-            <button type="button" className="markwisely-secondary" data-testid="markwisely-open-document" onClick={() => { setError(null); setView("open-folder"); }}>
+            <button type="button" className="markwisely-secondary" data-testid="markwisely-open-document" onClick={() => {
+              setError(null);
+              const anyFile = Boolean(embedded && onOpenFile);
+              setOpenAnyFile(anyFile);
+              const newest = anyFile ? mergeFileWiselyRecents(recents, readEditorWiselyRecentRecords(activeTarget))[0] : undefined;
+              const directory = editorWiselyDirectoryForPath(newest?.path);
+              if (directory) setParentDir(directory);
+              setFilePickerReturnView("start");
+              setView("open-folder");
+            }}>
               <FolderOpen aria-hidden="true" />
-              <span>{t("markwisely.openDocument")}</span>
+              <span>{t(embedded && onOpenFile ? "fileWisely.openFile" : "markwisely.openDocument")}</span>
             </button>
-            {embedded && onOpenText ? <button type="button" className="markwisely-secondary" data-testid="filewisely-open-text" onClick={onOpenText}>{t("fileWisely.openText")}</button> : null}
           </div>
           {error ? <div className="markwisely-error" role="alert">{error}</div> : null}
           <section className="markwisely-recents" aria-labelledby="markwisely-recents-title">
             <h3 id="markwisely-recents-title">{t("markwisely.recentTitle")}</h3>
-            {recents.length === 0 ? <p className="markwisely-empty">{t("markwisely.noRecentFiles")}</p> : recents.map((recent) => (
-              <button type="button" key={recent.path} className="markwisely-recent" data-testid="markwisely-recent" onClick={() => void openPath(recent.path)} disabled={busy}>
+            {welcomeRecents.length === 0 ? <p className="markwisely-empty">{t("markwisely.noRecentFiles")}</p> : welcomeRecents.map((recent) => (
+              <button type="button" key={recent.path} className="markwisely-recent" data-testid="markwisely-recent" onClick={() => { if (embedded && onOpenFile) void onOpenFile(recent.path); else void openPath(recent.path); }} disabled={busy}>
                 <span className="markwisely-recent-icon" aria-hidden>▤</span><span><strong>{recent.path.split("/").pop()}</strong><small>{recent.path}</small></span>
               </button>
             ))}
@@ -668,6 +681,7 @@ export function MarkWiselyWindow({ target, sessionId, hostKey, sessionTitle, emb
             sessionId={activeTarget.kind === "ssh" ? sessionId : undefined}
             target={activeTarget}
             mode={view === "open" ? "file" : "directory"}
+            fileFilter={openAnyFile ? "all" : "markdown"}
             initialPath={view === "workspace-folder" ? workspaceRoot : view === "open" ? parentDir : parentDir || undefined}
             onCancel={() => setView(view === "create-folder" ? folderDialogReturnView : view === "save-as-folder" || view === "workspace-folder" ? "edit" : filePickerReturnView)}
             onSelect={(path) => {
@@ -679,6 +693,9 @@ export function MarkWiselyWindow({ target, sessionId, hostKey, sessionTitle, emb
                 if (view === "create-folder") setView("create");
                 else if (view === "save-as-folder") setView("save-as");
                 else setView("open");
+              } else if (openAnyFile && onOpenFile) {
+                setView("start");
+                void onOpenFile(path);
               } else {
                 void openPath(path);
               }

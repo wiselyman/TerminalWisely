@@ -38,7 +38,8 @@ test.describe("Host desktop mode", () => {
     await dock.getByTestId("dock-app-filewisely").click();
     await expect(page.getByTestId("filewisely-welcome")).toBeVisible();
     await expect(page.getByTestId("markwisely-home")).toBeVisible();
-    await expect(page.getByTestId("filewisely-open-text")).toBeVisible();
+    await expect(page.getByTestId("filewisely-open-text")).toHaveCount(0);
+    await expect(page.getByTestId("markwisely-open-document")).toHaveText(/Open file/);
     await expect(page.getByTestId("markwisely-new-document")).toBeVisible();
     await page.getByTestId("markwisely-new-document").click();
     await page.getByTestId("markwisely-use-folder").click();
@@ -273,7 +274,7 @@ test.describe("Host desktop mode", () => {
     await expect(chooseOpenFolderDialog).toBeVisible();
     await chooseOpenFolderDialog.getByTestId("markwisely-folder-entry").filter({ hasText: "logs" }).click();
     await chooseOpenFolderDialog.getByRole("button", { name: "Use this folder" }).click();
-    const openDialog = page.getByRole("dialog", { name: "Open Markdown file" });
+    const openDialog = page.getByRole("dialog", { name: "Open file" });
     expect(await openDialog.count()).toBe(1);
     await assertCenteredPickerTitle(openDialog);
     await expect(openDialog.getByTestId("local-fs-crumb-logs")).toHaveAttribute("title", "/home/e2e/logs");
