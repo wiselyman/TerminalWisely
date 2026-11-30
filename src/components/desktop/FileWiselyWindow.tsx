@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { PanelLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { DesktopTarget } from "../../lib/desktopTarget";
 import { desktopTargetKey } from "../../lib/desktopTarget";
 import { fileWiselyViewForPath } from "../../lib/fileWiselyRouting";
+import { TREE_DEFAULT_WIDTH, clampTreeWidth } from "../../lib/fileWiselyTree";
 import { useEditorWiselyStore, type EditorDocument } from "../../stores/editorWiselyStore";
 import { useMarkWiselyStore, type MarkWiselyDocument } from "../../stores/markWiselyStore";
 import { previewTabId } from "../../stores/previewTypes";
@@ -20,6 +21,17 @@ import "./FileWiselyWindow.css";
 
 const EMPTY_EDITOR_DOCUMENTS: EditorDocument[] = [];
 const EMPTY_MARKDOWN_DOCUMENTS: MarkWiselyDocument[] = [];
+const TREE_WIDTH_STORAGE_KEY = "filewisely.treeWidth.v1";
+const TREE_KEYBOARD_STEP = 16;
+
+function readStoredTreeWidth(): number {
+  try {
+    const stored = Number(globalThis.localStorage?.getItem(TREE_WIDTH_STORAGE_KEY));
+    return Number.isFinite(stored) && stored > 0 ? stored : TREE_DEFAULT_WIDTH;
+  } catch {
+    return TREE_DEFAULT_WIDTH;
+  }
+}
 
 /** Unified file workspace that routes into the existing editor document stores. */
 export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
@@ -37,6 +49,41 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
   const [welcomeTool, setWelcomeTool] = useState<"editor" | "markdown" | null>(null);
   const [pendingEditorCloseId, setPendingEditorCloseId] = useState<string | null>(null);
   const [treeOpen, setTreeOpen] = useState(true);
+  const [treeWidth, setTreeWidth] = useState(readStoredTreeWidth);
+  const workspaceRef = useRef<HTMLDivElement | null>(null);
+
+  const applyTreeWidth = (width: number) => {
+    const next = clampTreeWidth(width, workspaceRef.current?.clientWidth ?? Number.POSITIVE_INFINITY);
+    setTreeWidth(next);
+    try {
+      globalThis.localStorage?.setItem(TREE_WIDTH_STORAGE_KEY, String(next));
+    } catch {
+      // The width still applies for this session when storage is unavailable.
+    }
+  };
+
+  const startTreeResize = (event: ReactPointerEvent) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const originX = event.clientX;
+    const originWidth = workspaceRef.current?.querySelector<HTMLElement>(".editorwisely-tree")?.getBoundingClientRect().width ?? treeWidth;
+    const move = (moveEvent: PointerEvent) => applyTreeWidth(originWidth + moveEvent.clientX - originX);
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  };
+
+  const resizeTreeWithKeyboard = (event: ReactKeyboardEvent) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    applyTreeWidth(treeWidth + (event.key === "ArrowRight" ? TREE_KEYBOARD_STEP : -TREE_KEYBOARD_STEP));
+  };
   const remotePreviewTabId = target.kind === "ssh" && activePath ? previewTabId(target.sessionId, activePath) : null;
   const remotePreview = usePreviewStore((state) => remotePreviewTabId ? state.tabs.find((tab) => tab.id === remotePreviewTabId) ?? null : null);
   const view = useMemo(() => activePath ? fileWiselyViewForPath(activePath) : welcomeTool ?? "welcome", [activePath, welcomeTool]);
@@ -177,8 +224,19 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
         </>
       )}
     >
-      <div className="filewisely-workspace" data-testid="filewisely-workspace">
-        {treeOpen ? <EditorWiselyTree target={target} activePath={activePath} onOpen={(path) => void openPath(path)} /> : null}
+      <div className="filewisely-workspace" data-testid="filewisely-workspace" ref={workspaceRef}>
+        {treeOpen ? <EditorWiselyTree target={target} activePath={activePath} onOpen={(path) => void openPath(path)} width={treeWidth} /> : null}
+        {treeOpen ? <div
+          className="filewisely-tree-resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t("editor.treeResize")}
+          aria-valuenow={treeWidth}
+          tabIndex={0}
+          data-testid="filewisely-tree-resizer"
+          onPointerDown={startTreeResize}
+          onKeyDown={resizeTreeWithKeyboard}
+        /> : null}
         <main className="filewisely-content" data-file-kind={view}>
           {view === "welcome" ? <div className="filewisely-welcome" data-testid="filewisely-welcome"><MarkWiselyWindow target={target} sessionId={target.kind === "ssh" ? target.sessionId : undefined} hostKey={target.kind === "ssh" ? target.sessionId : "local"} embedded showTabs={false} onOpenText={() => setWelcomeTool("editor")} /></div> : null}
           {view === "editor" ? <EditorWiselyWindow target={target} embedded showTabs={false} /> : null}

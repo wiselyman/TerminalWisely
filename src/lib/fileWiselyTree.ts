@@ -43,6 +43,17 @@ export function directoryNamesBetween(rootPath: string, filePath: string): strin
   return fileParts.slice(rootParts.length, -1);
 }
 
+export const TREE_MIN_WIDTH = 180;
+export const TREE_DEFAULT_WIDTH = 240;
+const TREE_MAX_WORKSPACE_FRACTION = 0.6;
+
+/** Limits the tree to a usable width that still leaves room for the document. */
+export function clampTreeWidth(width: number, workspaceWidth: number): number {
+  if (!Number.isFinite(width)) return TREE_DEFAULT_WIDTH;
+  const max = Math.max(TREE_MIN_WIDTH, Math.floor(workspaceWidth * TREE_MAX_WORKSPACE_FRACTION));
+  return Math.min(max, Math.max(TREE_MIN_WIDTH, Math.round(width)));
+}
+
 export function sortTreeEntries(entries: LocalFsEntry[]): LocalFsEntry[] {
   return entries
     .filter((entry) => entry.kind === "directory" || entry.kind === "file")

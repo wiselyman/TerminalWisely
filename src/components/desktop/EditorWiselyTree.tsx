@@ -13,7 +13,7 @@ import {
 import type { ListLocalDirectoryResult, LocalFsEntry } from "../../types";
 import { useSessionStore } from "../../stores/sessionStore";
 
-type Props = { target: DesktopTarget; activePath: string | null; onOpen: (path: string) => void };
+type Props = { target: DesktopTarget; activePath: string | null; onOpen: (path: string) => void; width?: number };
 
 /** The folder the tree asked for and the path the listing resolved it to. */
 type TreeRoot = { requested: string | null; path: string };
@@ -28,7 +28,7 @@ function findDirectory(entries: LocalFsEntry[], name: string) {
     ?? directories.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
 }
 
-export function EditorWiselyTree({ target, activePath, onOpen }: Props) {
+export function EditorWiselyTree({ target, activePath, onOpen, width }: Props) {
   const { t } = useTranslation("tools");
   const targetKey = desktopTargetKey(target);
   const sessionId = target.kind === "ssh" ? target.sessionId : null;
@@ -40,6 +40,8 @@ export function EditorWiselyTree({ target, activePath, onOpen }: Props) {
   const [error, setError] = useState<string | null>(null);
   const entriesByPathRef = useRef<Record<string, LocalFsEntry[]>>({});
   const rootRef = useRef<TreeRoot | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const pendingRevealRef = useRef<string | null>(activePath);
 
   const listDirectory = useCallback(async (path: string | null): Promise<ListLocalDirectoryResult> => {
     if (sessionId === null) return listLocalDirectory(path, false);
@@ -138,6 +140,21 @@ export function EditorWiselyTree({ target, activePath, onOpen }: Props) {
     return () => { cancelled = true; };
   }, [activePath, loadChildren, root]);
 
+  useEffect(() => { pendingRevealRef.current = activePath; }, [activePath]);
+
+  // Runs after every render until the active row exists, then scrolls it into view once.
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list || !pendingRevealRef.current) return;
+    const row = list.querySelector<HTMLElement>(".editorwisely-tree-row.is-active");
+    if (!row) return;
+    pendingRevealRef.current = null;
+    const listBox = list.getBoundingClientRect();
+    const rowBox = row.getBoundingClientRect();
+    if (rowBox.top < listBox.top) list.scrollTop -= listBox.top - rowBox.top;
+    else if (rowBox.bottom > listBox.top + list.clientHeight) list.scrollTop += rowBox.bottom - (listBox.top + list.clientHeight);
+  });
+
   const toggleDirectory = (entry: LocalFsEntry) => {
     if (expanded.includes(entry.path)) {
       setExpanded((current) => current.filter((path) => path !== entry.path));
@@ -162,7 +179,7 @@ export function EditorWiselyTree({ target, activePath, onOpen }: Props) {
       >
         {isDirectory ? isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} /> : <FileText size={14} />}
         {isDirectory ? <Folder size={14} /> : null}
-        <span>{entry.name}</span>
+        <span className="editorwisely-tree-name">{entry.name}</span>
       </button>
       {isDirectory && isExpanded ? loading.includes(entry.path)
         ? <div className="editorwisely-tree-message" style={{ paddingLeft: `${28 + depth * 14}px` }} role="status">{t("editor.loading")}</div>
@@ -171,10 +188,10 @@ export function EditorWiselyTree({ target, activePath, onOpen }: Props) {
     </div>;
   });
 
-  return <aside className="editorwisely-tree" data-testid="editorwisely-tree" aria-label={t("editor.treeTitle")}>
+  return <aside className="editorwisely-tree" data-testid="editorwisely-tree" aria-label={t("editor.treeTitle")} style={width ? { width } : undefined}>
     <header className="editorwisely-tree-head"><span>{t("editor.treeTitle")}</span>{root ? <small title={root.path}>{root.path}</small> : null}</header>
     {error ? <div className="editorwisely-tree-message" role="alert">{error}</div> : null}
     {!root && !error ? <div className="editorwisely-tree-message" role="status">{t("editor.loading")}</div> : null}
-    {root ? <div className="editorwisely-tree-list">{renderEntries(root.path, 0)}</div> : null}
+    {root ? <div className="editorwisely-tree-list" ref={listRef}><div className="editorwisely-tree-rows">{renderEntries(root.path, 0)}</div></div> : null}
   </aside>;
 }

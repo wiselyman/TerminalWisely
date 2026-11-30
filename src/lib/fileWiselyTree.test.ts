@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  TREE_DEFAULT_WIDTH,
+  TREE_MIN_WIDTH,
   chooseTreeRoot,
+  clampTreeWidth,
   directoryNamesBetween,
   isSameOrDescendantPath,
   sortTreeEntries,
@@ -58,6 +61,22 @@ describe("isSameOrDescendantPath", () => {
   it("does not treat a sibling with a shared prefix as a descendant", () => {
     expect(isSameOrDescendantPath("/home/e2e-other/file", "/home/e2e")).toBe(false);
     expect(isSameOrDescendantPath("/home/e2e/file", "/home/e2e/")).toBe(true);
+  });
+});
+
+describe("clampTreeWidth", () => {
+  it("keeps the tree between its minimum width and 60% of the workspace", () => {
+    expect(clampTreeWidth(100, 1000)).toBe(TREE_MIN_WIDTH);
+    expect(clampTreeWidth(320, 1000)).toBe(320);
+    expect(clampTreeWidth(900, 1000)).toBe(600);
+  });
+
+  it("never drops below the minimum width in a narrow workspace", () => {
+    expect(clampTreeWidth(500, 200)).toBe(TREE_MIN_WIDTH);
+  });
+
+  it("falls back to the default width for unusable values", () => {
+    expect(clampTreeWidth(Number.NaN, 1000)).toBe(TREE_DEFAULT_WIDTH);
   });
 });
 

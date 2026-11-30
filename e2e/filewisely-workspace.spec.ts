@@ -50,4 +50,86 @@ test.describe("FileWisely file tree", () => {
     await treeDirectory(page, "linked-folder").click();
     await expect(treeFile(page, "inside-link.txt")).toBeVisible();
   });
+
+  test("shows long nested file names in full and scrolls sideways instead of cutting them off", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openHome();
+    const longName = "quarterly-infrastructure-capacity-planning-report-for-production-cluster.yaml";
+    await api.seedLocalDirectory("/tmp/deep/level-one/level-two");
+    await api.seedLocalText(`/tmp/deep/level-one/level-two/${longName}`, "capacity: 1\n");
+    await openLocalFileWisely(page);
+
+    await treeDirectory(page, "deep").click();
+    await treeDirectory(page, "level-one").click();
+    await treeDirectory(page, "level-two").click();
+    const row = treeFile(page, longName);
+    await expect(row).toBeVisible();
+    await expect.poll(() => row.locator(".editorwisely-tree-name").evaluate((name) => name.scrollWidth <= name.clientWidth)).toBe(true);
+    const list = page.getByTestId("editorwisely-tree").locator(".editorwisely-tree-list");
+    await expect.poll(() => list.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+    const iconBox = await row.locator("svg").first().boundingBox();
+    expect(iconBox?.width).toBeGreaterThanOrEqual(14);
+  });
+
+  test("scrolls the active file into view and stays inside the window", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openHome();
+    await api.seedLocalDirectory("/tmp/many");
+    for (let index = 1; index <= 200; index += 1) {
+      await api.seedLocalText(`/tmp/many/item-${String(index).padStart(3, "0")}.txt`, `item ${index}`);
+    }
+    await page.getByTestId("local-fs-tool").click();
+    await api.simulateLocalFileOpen("/tmp/many/item-200.txt");
+
+    const tree = page.getByTestId("editorwisely-tree");
+    const activeRow = treeFile(page, "item-200.txt");
+    await expect(activeRow).toHaveClass(/is-active/);
+    const list = tree.locator(".editorwisely-tree-list");
+    await expect.poll(async () => {
+      const listBox = await list.boundingBox();
+      const rowBox = await activeRow.boundingBox();
+      return !!listBox && !!rowBox && rowBox.y >= listBox.y - 1 && rowBox.y + rowBox.height <= listBox.y + listBox.height + 1;
+    }).toBe(true);
+
+    const windowBox = await page.getByTestId("editorwisely-window").boundingBox();
+    const treeBox = await tree.boundingBox();
+    expect(treeBox!.y + treeBox!.height).toBeLessThanOrEqual(windowBox!.y + windowBox!.height + 1);
+    await page.getByTestId("editorwisely-maximize").click();
+    await expect(page.getByTestId("editorwisely-window")).toHaveAttribute("data-maximized", "true");
+    const maximizedTreeBox = await tree.boundingBox();
+    expect(maximizedTreeBox!.y + maximizedTreeBox!.height).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
+  });
+
+  test("resizes with a draggable divider and keeps the width after hiding and showing the tree", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openHome();
+    await openLocalFileWisely(page);
+
+    const tree = page.getByTestId("editorwisely-tree");
+    const resizer = page.getByTestId("filewisely-tree-resizer");
+    await expect(resizer).toBeVisible();
+    const before = (await tree.boundingBox())!;
+    const handle = (await resizer.boundingBox())!;
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + handle.width / 2 + 120, handle.y + handle.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(async () => Math.round((await tree.boundingBox())!.width - before.width)).toBe(120);
+    const resizedWidth = (await tree.boundingBox())!.width;
+
+    await page.getByTestId("editorwisely-tree-toggle").click();
+    await expect(tree).toHaveCount(0);
+    await expect(resizer).toHaveCount(0);
+    await page.getByTestId("editorwisely-tree-toggle").click();
+    await expect.poll(async () => (await tree.boundingBox())?.width).toBe(resizedWidth);
+
+    await page.mouse.move(handle.x + 120 + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(0, handle.y + handle.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(async () => Math.round((await tree.boundingBox())!.width)).toBe(180);
+  });
 });

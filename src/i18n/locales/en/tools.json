@@ -395,6 +395,7 @@
   "editor.treeTitle": "Files",
   "editor.showTree": "Show file tree",
   "editor.hideTree": "Hide file tree",
+  "editor.treeResize": "Resize file tree",
   "editor.noRecentFiles": "Files you open will appear here.",
   "editor.empty": "Open a text file from Files to start editing",
   "editor.find": "Find and replace",

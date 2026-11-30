@@ -8,6 +8,22 @@
   overflow: hidden;
 }
 
+.filewisely-tree-resizer {
+  position: relative;
+  flex: 0 0 5px;
+  margin: 0 -2px;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+  background: linear-gradient(var(--tw-border), var(--tw-border)) center / 1px 100% no-repeat;
+}
+
+.filewisely-tree-resizer:hover,
+.filewisely-tree-resizer:focus-visible {
+  outline: none;
+  background: linear-gradient(var(--tw-accent), var(--tw-accent)) center / 2px 100% no-repeat;
+}
+
 .filewisely-content {
   position: relative;
   display: flex;
