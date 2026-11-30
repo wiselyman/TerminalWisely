@@ -79,6 +79,10 @@ function wrapApi(page: Page): TwE2eApi {
     failNextLocalRead: () => call("failNextLocalRead"),
     getLocalText: (path) => call("getLocalText", path) as Promise<string | null>,
     seedLocalText: (path, text) => call("seedLocalText", path, text) as Promise<void>,
+    seedLocalDirectory: (path) => call("seedLocalDirectory", path) as Promise<void>,
+    aliasLocalDirectory: (link, target) => call("aliasLocalDirectory", link, target) as Promise<void>,
+    failLocalDirectory: (path) => call("failLocalDirectory", path) as Promise<void>,
+    getLocalDirectoryListCount: (path) => call("getLocalDirectoryListCount", path) as Promise<number>,
     setLocalReadDelay: (milliseconds) => call("setLocalReadDelay", milliseconds) as Promise<void>,
     getLastAiTerminalExec: () =>
       call("getLastAiTerminalExec") as Promise<Record<string, unknown> | null>,

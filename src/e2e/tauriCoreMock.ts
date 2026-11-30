@@ -67,6 +67,9 @@ let lastTerminalCommand: Record<string, unknown> | null = null;
 let createSshCallCount = 0;
 let e2eSavedConnections: SavedConnection[] = [{ ...e2eSavedConnection }];
 let nestedEditorTreeFixtureEnabled = false;
+let localDirectoryAliases = new Map<string, string>();
+let failingLocalDirectories = new Set<string>();
+let localDirectoryListCounts = new Map<string, number>();
 
 export function __e2eEnableNestedEditorTreeFixture() {
   nestedEditorTreeFixtureEnabled = true;
@@ -102,6 +105,9 @@ export function __e2eResetMocks() {
   createSshCallCount = 0;
   e2eSavedConnections = [{ ...e2eSavedConnection }];
   nestedEditorTreeFixtureEnabled = false;
+  localDirectoryAliases = new Map();
+  failingLocalDirectories = new Set();
+  localDirectoryListCounts = new Map();
 }
 
 export function __e2eResetUploadRequest() {
@@ -171,6 +177,31 @@ export function __e2eSeedLocalText(path: string, text: string) {
   if (!localFsEntries.some((entry) => entry.path === path)) {
     localFsEntries.push({ name, path, kind: "file", size_bytes: text.length });
   }
+}
+
+/** Adds a local directory and any missing parent directories below the mocked roots. */
+export function __e2eSeedLocalDirectory(path: string) {
+  const parts = path.split("/").filter(Boolean);
+  for (let depth = 1; depth <= parts.length; depth += 1) {
+    const current = `/${parts.slice(0, depth).join("/")}`;
+    if (e2eLocalRoots.includes(current) || localFsEntries.some((entry) => entry.path === current)) continue;
+    localFsEntries.push({ name: parts[depth - 1], path: current, kind: "directory", size_bytes: 0 });
+  }
+}
+
+/** Makes listing `link` resolve to `target`, like a symlinked directory. */
+export function __e2eAliasLocalDirectory(link: string, target: string) {
+  __e2eSeedLocalDirectory(link);
+  localDirectoryAliases.set(link, target);
+}
+
+export function __e2eFailLocalDirectory(path: string) {
+  __e2eSeedLocalDirectory(path);
+  failingLocalDirectories.add(path);
+}
+
+export function __e2eLocalDirectoryListCount(path: string) {
+  return localDirectoryListCounts.get(path) ?? 0;
 }
 
 export function __e2eSetLocalReadDelay(milliseconds: number) {
@@ -522,12 +553,16 @@ const handlers: Record<string, (args: InvokeArgs) => unknown | Promise<unknown>>
   }),
   list_local_roots: () => e2eLocalRoots,
   list_local_directory: (args) => {
-    const req = args as { path?: string };
-    const path = req.path || "/tmp";
+    const req = args as { path?: string; showHidden?: boolean };
+    const requested = req.path || "/tmp";
+    localDirectoryListCounts.set(requested, (localDirectoryListCounts.get(requested) ?? 0) + 1);
+    if (failingLocalDirectories.has(requested)) throw new Error("Cannot read directory: Permission denied (os error 13)");
+    const path = localDirectoryAliases.get(requested) ?? requested;
     return {
       path,
-      parent: path === "/" ? null : path === "/tmp" ? "/" : "/tmp",
-      entries: localFsEntries.filter((entry) => entry.path.slice(0, entry.path.lastIndexOf("/")) === path),
+      parent: path === "/" ? null : path === "/tmp" ? "/" : path.slice(0, path.lastIndexOf("/")) || "/",
+      entries: localFsEntries.filter((entry) => entry.path.slice(0, entry.path.lastIndexOf("/")) === path
+        && (req.showHidden === true || !entry.name.startsWith("."))),
     };
   },
   list_local_processes: () => ({ processes: localProcesses }),

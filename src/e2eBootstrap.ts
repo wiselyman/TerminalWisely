@@ -22,6 +22,10 @@ import {
   __e2eFailNextLocalRead,
   __e2eLocalText,
   __e2eSeedLocalText,
+  __e2eSeedLocalDirectory,
+  __e2eAliasLocalDirectory,
+  __e2eFailLocalDirectory,
+  __e2eLocalDirectoryListCount,
   __e2eSetLocalReadDelay,
   __e2eLastUploadRequest,
   __e2eResetMocks,
@@ -108,6 +112,10 @@ export interface TwE2eApi {
   failNextLocalRead: () => void;
   getLocalText: (path: string) => string | null;
   seedLocalText: (path: string, text: string) => void;
+  seedLocalDirectory: (path: string) => void;
+  aliasLocalDirectory: (link: string, target: string) => void;
+  failLocalDirectory: (path: string) => void;
+  getLocalDirectoryListCount: (path: string) => number;
   setLocalReadDelay: (milliseconds: number) => void;
   getLastAiTerminalExec: () => Record<string, unknown> | null;
   getLastAiLease: () => Record<string, unknown> | null;
@@ -548,6 +556,10 @@ export function runE2eBootstrap(): void {
     failNextLocalRead: __e2eFailNextLocalRead,
     getLocalText: __e2eLocalText,
     seedLocalText: __e2eSeedLocalText,
+    seedLocalDirectory: __e2eSeedLocalDirectory,
+    aliasLocalDirectory: __e2eAliasLocalDirectory,
+    failLocalDirectory: __e2eFailLocalDirectory,
+    getLocalDirectoryListCount: __e2eLocalDirectoryListCount,
     setLocalReadDelay: __e2eSetLocalReadDelay,
     getLastAiTerminalExec: __e2eLastAiTerminalExec,
     getLastAiLease: __e2eLastAiLease,

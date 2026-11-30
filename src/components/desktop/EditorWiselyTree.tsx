@@ -2,112 +2,149 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, FileText, Folder } from "lucide-react";
-import { listLocalDirectory, listLocalRoots, parentLocalPath } from "../../lib/localFsApi";
-import type { DesktopTarget } from "../../lib/desktopTarget";
+import { listLocalDirectory, listLocalRoots } from "../../lib/localFsApi";
+import { desktopTargetKey, type DesktopTarget } from "../../lib/desktopTarget";
+import {
+  directoryNamesBetween,
+  isSameOrDescendantPath,
+  sortTreeEntries,
+  treeRootForActivePath,
+} from "../../lib/fileWiselyTree";
 import type { ListLocalDirectoryResult, LocalFsEntry } from "../../types";
 import { useSessionStore } from "../../stores/sessionStore";
 
 type Props = { target: DesktopTarget; activePath: string | null; onOpen: (path: string) => void };
 
+/** The folder the tree asked for and the path the listing resolved it to. */
+type TreeRoot = { requested: string | null; path: string };
+
+function errorMessage(reason: unknown) {
+  return reason instanceof Error ? reason.message : String(reason);
+}
+
+function findDirectory(entries: LocalFsEntry[], name: string) {
+  const directories = entries.filter((entry) => entry.kind === "directory");
+  return directories.find((entry) => entry.name === name)
+    ?? directories.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
+}
+
 export function EditorWiselyTree({ target, activePath, onOpen }: Props) {
   const { t } = useTranslation("tools");
-  const [rootPath, setRootPath] = useState<string | null>(null);
+  const targetKey = desktopTargetKey(target);
+  const sessionId = target.kind === "ssh" ? target.sessionId : null;
+  const [roots, setRoots] = useState<string[] | null>(null);
+  const [root, setRoot] = useState<TreeRoot | null>(null);
   const [entriesByPath, setEntriesByPath] = useState<Record<string, LocalFsEntry[]>>({});
   const [expanded, setExpanded] = useState<string[]>([]);
   const [loading, setLoading] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const entriesByPathRef = useRef<Record<string, LocalFsEntry[]>>({});
+  const rootRef = useRef<TreeRoot | null>(null);
 
   const listDirectory = useCallback(async (path: string | null): Promise<ListLocalDirectoryResult> => {
-    if (target.kind === "local") return listLocalDirectory(path, false);
+    if (sessionId === null) return listLocalDirectory(path, false);
     return invoke<ListLocalDirectoryResult>("list_remote_directory", {
-      request: { session_id: target.sessionId, path, show_hidden: false },
+      request: { session_id: sessionId, path, show_hidden: false },
     });
-  }, [target]);
+  }, [sessionId]);
+
+  const storeEntries = useCallback((path: string, entries: LocalFsEntry[]) => {
+    entriesByPathRef.current = { ...entriesByPathRef.current, [path]: sortTreeEntries(entries) };
+    setEntriesByPath(entriesByPathRef.current);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
-    const initialize = async () => {
-      try {
-        const remoteHome = target.kind === "ssh"
-          ? useSessionStore.getState().tabs.find((tab) => tab.id === target.sessionId)?.remote_home ?? null
-          : null;
-        const roots = target.kind === "local" ? await listLocalRoots() : [remoteHome ?? "/", "/"];
-        const initialPath = chooseTreeRoot(roots, activePath) ?? remoteHome;
-        entriesByPathRef.current = {};
-        setEntriesByPath({});
-        setExpanded([]);
-        setRootPath(null);
-        const result = await listDirectory(initialPath);
-        if (cancelled) return;
-        setRootPath(result.path);
-        const rootEntries = sortEntries(result.entries);
-        entriesByPathRef.current = { [result.path]: rootEntries };
-        setEntriesByPath(entriesByPathRef.current);
-        setError(null);
-      } catch (reason) {
-        if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason));
-      }
+    rootRef.current = null;
+    entriesByPathRef.current = {};
+    setRoots(null);
+    setRoot(null);
+    setEntriesByPath({});
+    setExpanded([]);
+    setError(null);
+    const loadRoots = async () => {
+      if (sessionId === null) return listLocalRoots();
+      const remoteHome = useSessionStore.getState().tabs.find((tab) => tab.id === sessionId)?.remote_home ?? null;
+      return [remoteHome ?? "/", "/"];
     };
-    void initialize();
+    void loadRoots().then((result) => {
+      if (!cancelled) setRoots(result);
+    }).catch((reason) => {
+      if (!cancelled) setError(errorMessage(reason));
+    });
     return () => { cancelled = true; };
-  }, [activePath, listDirectory, target]);
+  }, [sessionId, targetKey]);
 
   useEffect(() => {
-    if (!rootPath || !activePath) return;
-    const directoryNames = directoryNamesBetween(rootPath, activePath);
+    if (!roots) return;
+    const current = rootRef.current;
+    const currentRoot = current
+      ? [current.path, current.requested].find((candidate) => candidate && (!activePath || isSameOrDescendantPath(activePath, candidate))) ?? null
+      : null;
+    if (currentRoot) return;
+    const requested = treeRootForActivePath(null, roots, activePath);
+    let cancelled = false;
+    rootRef.current = null;
+    entriesByPathRef.current = {};
+    setRoot(null);
+    setEntriesByPath({});
+    setExpanded([]);
+    void listDirectory(requested).then((result) => {
+      if (cancelled) return;
+      const nextRoot = { requested, path: result.path };
+      rootRef.current = nextRoot;
+      storeEntries(result.path, result.entries);
+      setRoot(nextRoot);
+      setError(null);
+    }).catch((reason) => {
+      if (!cancelled) setError(errorMessage(reason));
+    });
+    return () => { cancelled = true; };
+  }, [activePath, listDirectory, roots, storeEntries]);
+
+  const loadChildren = useCallback(async (path: string) => {
+    setLoading((current) => current.includes(path) ? current : [...current, path]);
+    try {
+      const result = await listDirectory(path);
+      // Keyed by the folder's own path: a symlinked folder resolves elsewhere but is rendered here.
+      storeEntries(path, result.entries);
+      setError(null);
+      return entriesByPathRef.current[path];
+    } catch (reason) {
+      setError(errorMessage(reason));
+      return null;
+    } finally {
+      setLoading((current) => current.filter((item) => item !== path));
+    }
+  }, [listDirectory, storeEntries]);
+
+  useEffect(() => {
+    if (!root || !activePath) return;
+    const base = [root.path, root.requested].find((candidate) => candidate && isSameOrDescendantPath(activePath, candidate));
+    const directoryNames = base ? directoryNamesBetween(base, activePath) : null;
     if (!directoryNames) return;
     let cancelled = false;
     const expandActivePath = async () => {
-      let currentEntries = entriesByPathRef.current[rootPath] ?? [];
+      let currentEntries: LocalFsEntry[] | null = entriesByPathRef.current[root.path] ?? [];
       for (const name of directoryNames) {
-        if (cancelled) return;
-        const directory = currentEntries.find((entry) => entry.kind === "directory" && entry.name === name);
+        if (cancelled || !currentEntries) return;
+        const directory = findDirectory(currentEntries, name);
         if (!directory) return;
         setExpanded((current) => current.includes(directory.path) ? current : [...current, directory.path]);
-        let children = entriesByPathRef.current[directory.path];
-        if (!children) {
-          setLoading((current) => current.includes(directory.path) ? current : [...current, directory.path]);
-          try {
-            const result = await listDirectory(directory.path);
-            if (cancelled) return;
-            children = sortEntries(result.entries);
-            entriesByPathRef.current = { ...entriesByPathRef.current, [result.path]: children };
-            setEntriesByPath(entriesByPathRef.current);
-            setError(null);
-          } catch (reason) {
-            if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason));
-            return;
-          } finally {
-            setLoading((current) => current.filter((path) => path !== directory.path));
-          }
-        }
-        currentEntries = children;
+        currentEntries = entriesByPathRef.current[directory.path] ?? await loadChildren(directory.path);
       }
     };
     void expandActivePath();
     return () => { cancelled = true; };
-  }, [activePath, listDirectory, rootPath]);
+  }, [activePath, loadChildren, root]);
 
-  const toggleDirectory = async (entry: LocalFsEntry) => {
+  const toggleDirectory = (entry: LocalFsEntry) => {
     if (expanded.includes(entry.path)) {
       setExpanded((current) => current.filter((path) => path !== entry.path));
       return;
     }
     setExpanded((current) => [...current, entry.path]);
-    if (entriesByPathRef.current[entry.path]) return;
-    setLoading((current) => [...current, entry.path]);
-    try {
-      const result = await listDirectory(entry.path);
-      const children = sortEntries(result.entries);
-      entriesByPathRef.current = { ...entriesByPathRef.current, [result.path]: children };
-      setEntriesByPath(entriesByPathRef.current);
-      setError(null);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setLoading((current) => current.filter((path) => path !== entry.path));
-    }
+    if (!entriesByPathRef.current[entry.path]) void loadChildren(entry.path);
   };
 
   const renderEntries = (path: string, depth: number) => (entriesByPath[path] ?? []).map((entry) => {
@@ -121,7 +158,7 @@ export function EditorWiselyTree({ target, activePath, onOpen }: Props) {
         title={entry.path}
         aria-expanded={isDirectory ? isExpanded : undefined}
         data-testid={isDirectory ? "editorwisely-tree-directory" : "editorwisely-tree-file"}
-        onClick={() => isDirectory ? void toggleDirectory(entry) : onOpen(entry.path)}
+        onClick={() => isDirectory ? toggleDirectory(entry) : onOpen(entry.path)}
       >
         {isDirectory ? isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} /> : <FileText size={14} />}
         {isDirectory ? <Folder size={14} /> : null}
@@ -135,51 +172,9 @@ export function EditorWiselyTree({ target, activePath, onOpen }: Props) {
   });
 
   return <aside className="editorwisely-tree" data-testid="editorwisely-tree" aria-label={t("editor.treeTitle")}>
-    <header className="editorwisely-tree-head"><span>{t("editor.treeTitle")}</span>{rootPath ? <small title={rootPath}>{rootPath}</small> : null}</header>
+    <header className="editorwisely-tree-head"><span>{t("editor.treeTitle")}</span>{root ? <small title={root.path}>{root.path}</small> : null}</header>
     {error ? <div className="editorwisely-tree-message" role="alert">{error}</div> : null}
-    {!rootPath && !error ? <div className="editorwisely-tree-message" role="status">{t("editor.loading")}</div> : null}
-    {rootPath ? <div className="editorwisely-tree-list">{renderEntries(rootPath, 0)}</div> : null}
+    {!root && !error ? <div className="editorwisely-tree-message" role="status">{t("editor.loading")}</div> : null}
+    {root ? <div className="editorwisely-tree-list">{renderEntries(root.path, 0)}</div> : null}
   </aside>;
-}
-
-function chooseTreeRoot(roots: string[], activePath: string | null): string | null {
-  if (!roots.length) return null;
-  if (!activePath) return roots[0];
-  const matchingRoots = roots.filter((root) => isSameOrDescendantPath(activePath, root));
-  if (matchingRoots.length) return matchingRoots.sort((left, right) => right.length - left.length)[0];
-  return parentLocalPath(activePath);
-}
-
-function directoryNamesBetween(rootPath: string, filePath: string): string[] | null {
-  if (!isSameOrDescendantPath(filePath, rootPath)) return null;
-  const rootParts = normalizedPathParts(rootPath);
-  const fileParts = normalizedPathParts(filePath);
-  if (rootParts.length >= fileParts.length) return null;
-  return fileParts.slice(rootParts.length, -1);
-}
-
-function isSameOrDescendantPath(path: string, root: string): boolean {
-  const normalizedPath = normalizePath(path);
-  const normalizedRoot = normalizePath(root);
-  if (normalizedPath === normalizedRoot) return true;
-  const prefix = normalizedRoot.endsWith("/") ? normalizedRoot : `${normalizedRoot}/`;
-  return normalizedPath.startsWith(prefix);
-}
-
-function normalizedPathParts(path: string): string[] {
-  return normalizePath(path).split("/").filter(Boolean);
-}
-
-function normalizePath(path: string): string {
-  const normalized = path.replace(/\\/g, "/");
-  const keepDriveRoot = /^[a-z]:\/$/i.test(normalized);
-  const trimmed = normalized.length > 1 && !keepDriveRoot ? normalized.replace(/\/+$/, "") : normalized;
-  return /^[a-z]:/i.test(trimmed) ? trimmed.toLowerCase() : trimmed;
-}
-
-function sortEntries(entries: LocalFsEntry[]) {
-  return [...entries].filter((entry) => entry.kind === "directory" || entry.kind === "file")
-    .sort((a, b) => a.kind === b.kind
-      ? a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true })
-      : a.kind === "directory" ? -1 : 1);
 }
