@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { ArrowUp, ChevronDown, ChevronRight, Eye, EyeOff, Folder, FolderOpen, RefreshCw } from "lucide-react";
@@ -25,6 +25,7 @@ type Props = {
   width?: number;
   requestedRoot?: TreeRootRequest | null;
   onChooseFolder?: (currentRoot: string | null) => void;
+  headerLeading?: ReactNode;
 };
 
 /** The folder the tree asked for, the path the listing resolved it to, and its parent. */
@@ -50,7 +51,7 @@ function findDirectory(entries: LocalFsEntry[], name: string) {
     ?? directories.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
 }
 
-export function EditorWiselyTree({ target, activePath, onOpen, width, requestedRoot, onChooseFolder }: Props) {
+export function EditorWiselyTree({ target, activePath, onOpen, width, requestedRoot, onChooseFolder, headerLeading }: Props) {
   const { t } = useTranslation("tools");
   const targetKey = desktopTargetKey(target);
   const sessionId = target.kind === "ssh" ? target.sessionId : null;
@@ -301,6 +302,7 @@ export function EditorWiselyTree({ target, activePath, onOpen, width, requestedR
   const hiddenLabel = t(showHidden ? "localFs.hideHidden" : "localFs.showHidden");
   return <aside className="editorwisely-tree" data-testid="editorwisely-tree" aria-label={t("editor.treeTitle")} style={width ? { width } : undefined}>
     <header className="editorwisely-tree-head">
+      {headerLeading}
       <strong className="editorwisely-tree-root" data-testid="editorwisely-tree-root" title={root?.path}>{root ? treeFolderName(root.path) : t("editor.treeTitle")}</strong>
       <div className="editorwisely-tree-actions">
         <button

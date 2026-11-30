@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileWiselyViewForPath } from "./fileWiselyRouting";
+import { fileWiselyCreateKind, fileWiselyViewForPath } from "./fileWiselyRouting";
 
 describe("fileWiselyViewForPath", () => {
   it.each([
@@ -16,5 +16,14 @@ describe("fileWiselyViewForPath", () => {
 
   it("routes extensionless paths consistently with the existing file classifier", () => {
     expect(fileWiselyViewForPath("/workspace/README")).toBe("editor");
+  });
+
+  it("creates Markdown as Markdown and common source names as text files", () => {
+    expect(fileWiselyCreateKind("/workspace/notes.md")).toBe("markdown");
+    expect(fileWiselyCreateKind("/workspace/untitled.txt")).toBe("editor");
+    expect(fileWiselyCreateKind("/workspace/main.cpp")).toBe("editor");
+    expect(fileWiselyCreateKind("/workspace/app.py")).toBe("editor");
+    expect(fileWiselyCreateKind("/workspace/photo.png")).toBe("reject");
+    expect(fileWiselyCreateKind("/workspace/manual.pdf")).toBe("reject");
   });
 });

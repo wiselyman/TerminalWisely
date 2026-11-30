@@ -178,6 +178,7 @@ export function MarkdownWysiwygEditor({
     let sizeObserver: ResizeObserver | null = null;
     let resizeFrame = 0;
     let resizeListener: (() => void) | null = null;
+    let unlistenWindowResize: (() => void) | null = null;
     const editorGeneration = ++editorGenerationRef.current;
     const publishChange = (value: string) => {
       if (editorGenerationRef.current !== editorGeneration) return;
@@ -460,11 +461,11 @@ export function MarkdownWysiwygEditor({
               try {
                 const measuredWidth = el.getBoundingClientRect().width || el.clientWidth;
                 if (measuredWidth <= 0) return;
-                const width = `${Math.floor(measuredWidth)}px`;
                 for (const node of el.querySelectorAll<HTMLElement>(
-                  ".vditor-content, .vditor-ir, .vditor-ir .vditor-reset",
+                  ".vditor, .vditor-content, .vditor-ir, .vditor-ir .vditor-reset",
                 )) {
-                  node.style.width = width;
+                  node.style.width = "100%";
+                  node.style.maxWidth = "none";
                   node.style.minWidth = "0";
                 }
               } catch {
@@ -482,6 +483,14 @@ export function MarkdownWysiwygEditor({
             scheduleResize();
           };
           window.addEventListener("resize", resizeListener);
+          void import("@tauri-apps/api/window").then(async ({ getCurrentWindow }) => {
+            const unlisten = await getCurrentWindow().onResized(() => scheduleResize());
+            if (cancelled) {
+              unlisten();
+              return;
+            }
+            unlistenWindowResize = unlisten;
+          }).catch(() => undefined);
           scheduleResize();
           observer = new MutationObserver(() => {
             scheduleHydrate();
@@ -528,6 +537,7 @@ export function MarkdownWysiwygEditor({
       el.removeEventListener("click", openCompatibilityNode, true);
       el.removeEventListener("keydown", openCompatibilityNode, true);
       sizeObserver?.disconnect();
+      unlistenWindowResize?.();
       if (resizeListener) window.removeEventListener("resize", resizeListener);
       if (resizeFrame) cancelAnimationFrame(resizeFrame);
       resizeEditorRef.current = null;

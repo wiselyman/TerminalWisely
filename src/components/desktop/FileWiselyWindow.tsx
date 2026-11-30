@@ -220,6 +220,18 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
     }
   };
 
+  const treeToggle = (
+    <button
+      type="button"
+      className="editorwisely-tree-action filewisely-tree-toggle"
+      title={t(treeOpen ? "editor.hideTree" : "editor.showTree")}
+      aria-label={t(treeOpen ? "editor.hideTree" : "editor.showTree")}
+      aria-pressed={treeOpen}
+      data-testid="editorwisely-tree-toggle"
+      onClick={() => setTreeOpen((open) => !open)}
+    ><PanelLeft size={14} aria-hidden="true" /></button>
+  );
+
   return (
     <DesktopAppWindow
       appId="filewisely"
@@ -255,19 +267,6 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
         return true;
       }}
       headerLeadingActions={fileTabs.length ? <div className="editorwisely-tabs filewisely-document-tabs" role="tablist" data-testid="filewisely-document-tabs">{fileTabs.map((tab) => { const name = tab.path.split(/[\\/]/).pop() ?? tab.path; return <span className={`editorwisely-tab${activePath === tab.path ? " active" : ""}`} key={`${tab.kind}:${tab.id}`}><button type="button" role="tab" aria-selected={activePath === tab.path} onClick={() => activateFileTab(tab)}>{name}{tab.dirty ? " ●" : ""}</button><button type="button" aria-label={closeTabLabel(tab, name, t)} onClick={() => void closeFileTab(tab)}>×</button></span>; })}</div> : undefined}
-      headerActions={(
-        <>
-          <button
-            type="button"
-            className="preview-toolbar-icon"
-            title={t(treeOpen ? "editor.hideTree" : "editor.showTree")}
-            aria-label={t(treeOpen ? "editor.hideTree" : "editor.showTree")}
-            aria-pressed={treeOpen}
-            data-testid="editorwisely-tree-toggle"
-            onClick={() => setTreeOpen((open) => !open)}
-          ><PanelLeft size={16} /></button>
-        </>
-      )}
     >
       <div className="filewisely-workspace" data-testid="filewisely-workspace" ref={workspaceRef}>
         {treeOpen ? <EditorWiselyTree
@@ -277,7 +276,8 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
           width={treeWidth}
           requestedRoot={treeRootRequest}
           onChooseFolder={(currentRoot) => setTreeFolderPicker({ initialPath: currentRoot })}
-        /> : null}
+          headerLeading={treeToggle}
+        /> : treeToggle}
         {treeOpen ? <div
           className="filewisely-tree-resizer"
           role="separator"

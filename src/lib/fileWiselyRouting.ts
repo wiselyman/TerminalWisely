@@ -10,3 +10,11 @@ export function fileWiselyViewForPath(path: string): FileWiselyView {
   if (kind === "unsupported") return "unsupported";
   return "preview";
 }
+
+/** How FileWisely should create a new named file. Preview and unknown types are refused. */
+export function fileWiselyCreateKind(path: string): "markdown" | "editor" | "reject" {
+  const view = fileWiselyViewForPath(path);
+  if (view === "markdown") return "markdown";
+  if (view === "editor") return "editor";
+  return "reject";
+}

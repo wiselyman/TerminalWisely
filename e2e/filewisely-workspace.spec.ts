@@ -15,6 +15,62 @@ function treeFile(page: Page, name: string) {
   return page.getByTestId("editorwisely-tree").getByTestId("editorwisely-tree-file").filter({ hasText: name });
 }
 
+test.describe("FileWisely welcome and workspace", () => {
+  test("offers a new file instead of a Markdown-only document", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openHome();
+    await openLocalFileWisely(page);
+
+    const create = page.getByTestId("markwisely-new-document");
+    await expect(create).toHaveText("New file");
+    await expect(page.getByTestId("markwisely-home")).not.toContainText("New Markdown");
+    await expect(page.locator(".markwisely-empty")).toHaveText("Files you open will appear here.");
+  });
+
+  test("places the tree collapse control to the left of the folder name", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openHome();
+    await openLocalFileWisely(page);
+
+    const toggle = page.getByTestId("editorwisely-tree-toggle");
+    const root = page.getByTestId("editorwisely-tree-root");
+    await expect(toggle).toBeVisible();
+    const toggleBox = (await toggle.boundingBox())!;
+    const rootBox = (await root.boundingBox())!;
+    expect(toggleBox.x + toggleBox.width).toBeLessThanOrEqual(rootBox.x + 1);
+    expect(Math.abs(toggleBox.y - rootBox.y)).toBeLessThan(24);
+
+    await toggle.click();
+    await expect(page.getByTestId("editorwisely-tree")).toBeHidden();
+    const workspace = (await page.getByTestId("filewisely-workspace").boundingBox())!;
+    const collapsed = (await toggle.boundingBox())!;
+    expect(collapsed.x).toBeLessThanOrEqual(workspace.x + 16);
+    expect(collapsed.y).toBeLessThanOrEqual(workspace.y + 16);
+  });
+
+  test("lets Markdown use the editor width after the window grows", async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 700 });
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openHome();
+    await api.seedLocalText("/tmp/e2e-dir/wide-note.md", "# Wide\n\nA paragraph that should use the editor width.\n");
+    await openLocalFileWisely(page);
+    await treeDirectory(page, "e2e-dir").click();
+    await treeFile(page, "wide-note.md").click();
+    const editor = page.getByTestId("markwisely-editor-view");
+    await expect(editor.locator(".vditor-ir")).toBeVisible({ timeout: 30_000 });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await expect.poll(async () => {
+      const host = await editor.boundingBox();
+      const content = await editor.locator(".vditor-ir .vditor-reset").boundingBox();
+      if (!host || !content || host.width <= 0) return 0;
+      return content.width / host.width;
+    }).toBeGreaterThan(0.85);
+  });
+});
+
 test.describe("FileWisely file tree", () => {
   test("keeps manually expanded folders when a file in another folder becomes active", async ({ page }) => {
     await gotoApp(page);

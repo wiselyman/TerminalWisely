@@ -16,6 +16,7 @@ import { FileWiselyIcon, MarkWiselyIcon } from "../WorkspaceToolIcons";
 import { desktopTargetKey, type DesktopTarget } from "../../lib/desktopTarget";
 import { editorWiselyDirectoryForPath, readEditorWiselyRecentRecords } from "../../lib/editorWiselyRecents";
 import { mergeFileWiselyRecents } from "../../lib/fileWiselyRecents";
+import { fileWiselyCreateKind } from "../../lib/fileWiselyRouting";
 import { createLocalPath, listLocalDirectory, listLocalRoots, parentLocalPath, writeLocalBytes, writeLocalText } from "../../lib/localFsApi";
 import { normalizeMarkWiselyExportPath } from "../../lib/markWiselyExportPath";
 import { exportDocument as exportMarkdownDocument, importDocumentFromPath } from "../../lib/markdownImportExport/adapters";
@@ -324,9 +325,24 @@ export function MarkWiselyWindow({ target, sessionId, hostKey, sessionTitle, emb
     const fileName = name.trim();
     if (!fileName) return;
     const fullPath = `${parentDir.replace(/\/$/, "")}/${fileName}`;
+    const createKind = embedded && onOpenFile ? fileWiselyCreateKind(fullPath) : "markdown";
+    if (createKind === "reject") {
+      setError(t("fileWisely.unsupportedNewFile"));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
+      if (createKind === "editor" && onOpenFile) {
+        if (activeTarget.kind === "local") await createLocalPath(parentDir, fileName, "file");
+        else {
+          if (!sessionId) throw new Error("SSH session is required");
+          await invoke("create_path", { request: { session_id: sessionId, parent_dir: parentDir, name: fileName, kind: "file", sudo_password: null } });
+        }
+        setView("start");
+        await onOpenFile(fullPath);
+        return;
+      }
       await createDocument({ sessionId, target: activeTarget, hostKey: activeHostKey, path: fullPath, parentDir, name: fileName });
       const createdDocument = useMarkWiselyStore.getState().getDocument(targetKey);
       const importedMarkdown = pendingImportedMarkdownRef.current;
@@ -622,7 +638,7 @@ export function MarkWiselyWindow({ target, sessionId, hostKey, sessionTitle, emb
       ) : view === "create" || view === "save-as" ? (
         <section className="markwisely-form-view" data-testid="markwisely-create-view">
           <button type="button" className="markwisely-back" onClick={() => { if (pendingImportedMarkdownRef.current !== null) pendingImportedMarkdownRef.current = null; setView(view === "save-as" ? "edit" : "start"); }}>{t("markwisely.back")}</button>
-          <h2>{t(view === "save-as" ? "markwisely.saveAsTitle" : "markwisely.newTitle")}</h2>
+          <h2>{t(view === "save-as" ? "markwisely.saveAsTitle" : embedded && onOpenFile ? "fileWisely.newFileTitle" : "markwisely.newTitle")}</h2>
           <label>{t("markwisely.folderLabel")}
             <div className="markwisely-folder-row"><input aria-label={t("markwisely.folderLabel")} value={parentDir} onChange={(event) => setParentDir(event.target.value)} /><button type="button" onClick={() => { if (view === "save-as") setView("save-as-folder"); else { setFolderDialogReturnView("create"); setView("create-folder"); } }} aria-label={t("markwisely.chooseFolder")}><FolderOpen aria-hidden="true" /></button></div>
           </label>
@@ -645,9 +661,9 @@ export function MarkWiselyWindow({ target, sessionId, hostKey, sessionTitle, emb
             </div>
           </header>
           <div className="markwisely-home-actions">
-            <button type="button" className="markwisely-primary" data-testid="markwisely-new-document" onClick={() => { setError(null); setFolderDialogReturnView("start"); setView("create-folder"); }}>
+            <button type="button" className="markwisely-primary" data-testid="markwisely-new-document" onClick={() => { setError(null); setFolderDialogReturnView("start"); if (embedded && onOpenFile) setName(t("fileWisely.defaultFileName")); setView("create-folder"); }}>
               <FilePlus2 aria-hidden="true" />
-              <span>{t("markwisely.newDocument")}</span>
+              <span>{t(embedded && onOpenFile ? "fileWisely.newFile" : "markwisely.newDocument")}</span>
             </button>
             <button type="button" className="markwisely-secondary" data-testid="markwisely-open-document" onClick={() => {
               setError(null);
@@ -666,7 +682,7 @@ export function MarkWiselyWindow({ target, sessionId, hostKey, sessionTitle, emb
           {error ? <div className="markwisely-error" role="alert">{error}</div> : null}
           <section className="markwisely-recents" aria-labelledby="markwisely-recents-title">
             <h3 id="markwisely-recents-title">{t("markwisely.recentTitle")}</h3>
-            {welcomeRecents.length === 0 ? <p className="markwisely-empty">{t("markwisely.noRecentFiles")}</p> : welcomeRecents.map((recent) => (
+            {welcomeRecents.length === 0 ? <p className="markwisely-empty">{t(embedded && onOpenFile ? "fileWisely.noRecentFiles" : "markwisely.noRecentFiles")}</p> : welcomeRecents.map((recent) => (
               <button type="button" key={recent.path} className="markwisely-recent" data-testid="markwisely-recent" onClick={() => { if (embedded && onOpenFile) void onOpenFile(recent.path); else void openPath(recent.path); }} disabled={busy}>
                 <span className="markwisely-recent-icon" aria-hidden>▤</span><span><strong>{recent.path.split("/").pop()}</strong><small>{recent.path}</small></span>
               </button>

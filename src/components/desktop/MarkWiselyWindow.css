@@ -427,7 +427,8 @@
 .markwisely-preferences-error { color: var(--tw-danger, #b42318); font-size: .72rem; overflow-wrap: anywhere; }
 
 .markwisely-editor-view.is-focus-mode .markwisely-sidebar { display: none; }
-.markwisely-editor .vditor-ir .vditor-reset { max-width: min(960px, calc(100% - 32px)); margin-inline: auto; padding: 36px 24px 48px; }
+.markwisely-editor .vditor-ir .vditor-reset { max-width: none; width: 100% !important; margin-inline: 0; padding: 28px clamp(20px, 4vw, 64px) 48px; }
+.markwisely-editor .vditor-ir .vditor-reset img { max-width: 100%; height: auto; }
 .markwisely-editor .preview-markdown-wysiwyg-host .vditor-content,
 .markwisely-editor .preview-markdown-wysiwyg-host .vditor-ir,
 .markwisely-editor .preview-markdown-wysiwyg-host .vditor-ir .vditor-reset {
@@ -738,9 +739,14 @@
 }
 
 .markwisely-editor > div,
-.markwisely-editor .vditor {
-  width: 100%;
-  height: 100%;
+.markwisely-editor .vditor,
+.markwisely-editor .vditor-content,
+.markwisely-editor .vditor-ir {
+  box-sizing: border-box;
+  width: 100% !important;
+  max-width: none !important;
+  height: 100% !important;
+  min-width: 0;
 }
 
 .markwisely-editor .vditor-toolbar { display: none !important; }
