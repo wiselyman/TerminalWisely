@@ -634,5 +634,6 @@
   "fileWisely.openText": "打开文本或源码文件",
   "fileWisely.loadingPreview": "正在加载预览…",
   "fileWisely.waitingPreview": "正在等待预览数据…",
-  "fileWisely.unsupportedPreview": "暂不支持预览此文件类型。"
+  "fileWisely.unsupportedPreview": "暂不支持预览此文件类型。",
+  "fileWisely.closePreview": "关闭 {{name}}"
 }

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { DesktopTarget } from "../../lib/desktopTarget";
 import { desktopTargetKey } from "../../lib/desktopTarget";
 import { fileWiselyViewForPath } from "../../lib/fileWiselyRouting";
+import { mergeFileWiselyTabs, nextActivePathAfterClose, storePathToFollow, type FileWiselyTab } from "../../lib/fileWiselyTabs";
 import { TREE_DEFAULT_WIDTH, clampTreeWidth } from "../../lib/fileWiselyTree";
 import { useEditorWiselyStore, type EditorDocument } from "../../stores/editorWiselyStore";
 import { useMarkWiselyStore, type MarkWiselyDocument } from "../../stores/markWiselyStore";
@@ -24,6 +25,14 @@ const EMPTY_EDITOR_DOCUMENTS: EditorDocument[] = [];
 const EMPTY_MARKDOWN_DOCUMENTS: MarkWiselyDocument[] = [];
 const TREE_WIDTH_STORAGE_KEY = "filewisely.treeWidth.v1";
 const TREE_KEYBOARD_STEP = 16;
+
+type PreviewTab = { id: string; path: string };
+
+function closeTabLabel(tab: FileWiselyTab, name: string, translate: (key: string, values?: { name: string }) => string) {
+  if (tab.kind === "editor") return translate("editor.closeDocument", { name });
+  if (tab.kind === "markdown") return translate("markwisely.closeDocument", { name });
+  return translate("fileWisely.closePreview", { name });
+}
 
 function readStoredTreeWidth(): number {
   try {
@@ -53,7 +62,9 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
   const [treeWidth, setTreeWidth] = useState(readStoredTreeWidth);
   const [treeFolderPicker, setTreeFolderPicker] = useState<{ initialPath: string | null } | null>(null);
   const [treeRootRequest, setTreeRootRequest] = useState<TreeRootRequest | null>(null);
+  const [previewTabsByTarget, setPreviewTabsByTarget] = useState<Record<string, PreviewTab[]>>({});
   const workspaceRef = useRef<HTMLDivElement | null>(null);
+  const previewTabs = previewTabsByTarget[key] ?? [];
 
   const applyTreeWidth = (width: number) => {
     const next = clampTreeWidth(width, workspaceRef.current?.clientWidth ?? Number.POSITIVE_INFINITY);
@@ -90,40 +101,49 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
   const remotePreviewTabId = target.kind === "ssh" && activePath ? previewTabId(target.sessionId, activePath) : null;
   const remotePreview = usePreviewStore((state) => remotePreviewTabId ? state.tabs.find((tab) => tab.id === remotePreviewTabId) ?? null : null);
   const view = useMemo(() => activePath ? fileWiselyViewForPath(activePath) : welcomeTool ?? "welcome", [activePath, welcomeTool]);
-  const fileTabs = [
-    ...editorDocs.map((document) => ({ kind: "editor" as const, id: document.id, path: document.path, dirty: document.text !== document.savedText })),
-    ...markdownDocuments.map((document) => ({ kind: "markdown" as const, id: document.documentId, path: document.path, dirty: document.text !== document.savedText })),
-  ];
+  const fileTabs = mergeFileWiselyTabs(
+    editorDocs.map((document) => ({ id: document.id, path: document.path, dirty: document.text !== document.savedText })),
+    markdownDocuments.map((document) => ({ id: document.documentId, path: document.path, dirty: document.text !== document.savedText })),
+    previewTabs.map((tab) => ({ id: tab.id, path: tab.path, dirty: false })),
+  );
 
-  const activateFileTab = (tab: (typeof fileTabs)[number]) => {
+  const activateFileTab = (tab: FileWiselyTab) => {
     setWelcomeTool(null);
     setActivePath(tab.path);
     if (tab.kind === "editor") useEditorWiselyStore.getState().activate(target, tab.id);
-    else useMarkWiselyStore.getState().activateDocument(key, tab.id);
+    else if (tab.kind === "markdown") useMarkWiselyStore.getState().activateDocument(key, tab.id);
   };
 
-  const syncActivePath = (preferredKind?: "editor" | "markdown") => {
-    const editorState = useEditorWiselyStore.getState();
-    const activeEditor = (editorState.docs[key] ?? []).find((document) => document.id === editorState.active[key]);
-    const markdownState = useMarkWiselyStore.getState();
-    const activeMarkdownId = markdownState.activeDocumentIds[key];
-    const activeMarkdown = (markdownState.openDocuments[key] ?? []).find((document) => document.documentId === activeMarkdownId);
-    const path = preferredKind === "markdown"
-      ? activeMarkdown?.path ?? activeEditor?.path ?? null
-      : activeEditor?.path ?? activeMarkdown?.path ?? null;
-    setActivePath(path);
-    if (!path) setWelcomeTool(null);
+  const showPathAfterClose = (tab: FileWiselyTab) => {
+    const next = nextActivePathAfterClose(fileTabs, tab, {
+      editor: editorActiveId,
+      markdown: markdownDocument?.documentId ?? null,
+      preview: previewTabs.find((item) => item.path === activePath)?.id ?? null,
+    });
+    setActivePath(next);
+    if (!next) {
+      setWelcomeTool(null);
+      return;
+    }
+    const nextTab = fileTabs.find((item) => item.path === next && !(item.kind === tab.kind && item.id === tab.id));
+    if (nextTab?.kind === "editor") useEditorWiselyStore.getState().activate(target, nextTab.id);
+    else if (nextTab?.kind === "markdown") useMarkWiselyStore.getState().activateDocument(key, nextTab.id);
   };
 
-  const closeFileTab = async (tab: (typeof fileTabs)[number]) => {
+  const closeFileTab = async (tab: FileWiselyTab) => {
     const wasActive = activePath === tab.path;
+    if (tab.kind === "preview") {
+      setPreviewTabsByTarget((current) => ({ ...current, [key]: (current[key] ?? []).filter((item) => item.id !== tab.id) }));
+      if (wasActive) showPathAfterClose(tab);
+      return;
+    }
     if (tab.kind === "editor") {
       if (tab.dirty) {
         setPendingEditorCloseId(tab.id);
         return;
       }
       useEditorWiselyStore.getState().close(target, tab.id);
-      if (wasActive) syncActivePath("editor");
+      if (wasActive) showPathAfterClose(tab);
       return;
     }
     const latest = flushPreviewEditor(`markwisely-${key}`);
@@ -132,7 +152,7 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
       const current = useMarkWiselyStore.getState().getDocuments(key).find((document) => document.documentId === tab.id);
       if (current && current.text !== current.savedText) await useMarkWiselyStore.getState().saveDocument(key, tab.id);
       await useMarkWiselyStore.getState().closeDocument(key, tab.id);
-      if (wasActive) syncActivePath("markdown");
+      if (wasActive) showPathAfterClose(tab);
     } catch (error) {
       useToastStore.getState().pushToast(error instanceof Error ? error.message : String(error), false);
     }
@@ -150,18 +170,40 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
     }
     useEditorWiselyStore.getState().close(target, id);
     setPendingEditorCloseId(null);
-    if (wasActive) syncActivePath("editor");
+    if (wasActive) showPathAfterClose({ kind: "editor", id, path: path ?? "", dirty: false });
   };
 
+  const previousEditorPathRef = useRef(activeEditorPath);
+  const previousMarkdownPathRef = useRef(markdownDocument?.path ?? null);
+  const previousEditorPathsRef = useRef(editorDocs.map((document) => document.path));
+  const previousMarkdownPathsRef = useRef(markdownDocuments.map((document) => document.path));
   useEffect(() => {
-    const storePath = view === "markdown" ? markdownDocument?.path : view === "editor" ? activeEditorPath : activeEditorPath ?? markdownDocument?.path;
-    if (storePath && storePath !== activePath) setActivePath(storePath);
-  }, [activeEditorPath, activePath, markdownDocument?.path, view]);
+    const next = storePathToFollow({
+      view: activePath ? view : "welcome",
+      activeEditorPath,
+      activeMarkdownPath: markdownDocument?.path ?? null,
+      previousEditorPath: previousEditorPathRef.current,
+      previousMarkdownPath: previousMarkdownPathRef.current,
+      previousEditorPaths: previousEditorPathsRef.current,
+      previousMarkdownPaths: previousMarkdownPathsRef.current,
+    });
+    previousEditorPathRef.current = activeEditorPath;
+    previousMarkdownPathRef.current = markdownDocument?.path ?? null;
+    previousEditorPathsRef.current = editorDocs.map((document) => document.path);
+    previousMarkdownPathsRef.current = markdownDocuments.map((document) => document.path);
+    if (next && next !== activePath) setActivePath(next);
+  }, [activeEditorPath, activePath, editorDocs, markdownDocument?.path, markdownDocuments, view]);
 
   const openPath = async (path: string) => {
     setWelcomeTool(null);
     setActivePath(path);
     const nextView = fileWiselyViewForPath(path);
+    if (nextView === "preview") {
+      setPreviewTabsByTarget((current) => {
+        const existing = current[key] ?? [];
+        return existing.some((tab) => tab.path === path) ? current : { ...current, [key]: [...existing, { id: path, path }] };
+      });
+    }
     if (nextView === "markdown") {
       await useMarkWiselyStore.getState().openDocument({
         target,
@@ -212,7 +254,7 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
         }
         return true;
       }}
-      headerLeadingActions={fileTabs.length ? <div className="editorwisely-tabs filewisely-document-tabs" role="tablist" data-testid="filewisely-document-tabs">{fileTabs.map((tab) => { const name = tab.path.split(/[\\/]/).pop() ?? tab.path; return <span className={`editorwisely-tab${activePath === tab.path ? " active" : ""}`} key={`${tab.kind}:${tab.id}`}><button type="button" role="tab" aria-selected={activePath === tab.path} onClick={() => activateFileTab(tab)}>{name}{tab.dirty ? " ●" : ""}</button><button type="button" aria-label={t(tab.kind === "editor" ? "editor.closeDocument" : "markwisely.closeDocument", { name })} onClick={() => void closeFileTab(tab)}>×</button></span>; })}</div> : undefined}
+      headerLeadingActions={fileTabs.length ? <div className="editorwisely-tabs filewisely-document-tabs" role="tablist" data-testid="filewisely-document-tabs">{fileTabs.map((tab) => { const name = tab.path.split(/[\\/]/).pop() ?? tab.path; return <span className={`editorwisely-tab${activePath === tab.path ? " active" : ""}`} key={`${tab.kind}:${tab.id}`}><button type="button" role="tab" aria-selected={activePath === tab.path} onClick={() => activateFileTab(tab)}>{name}{tab.dirty ? " ●" : ""}</button><button type="button" aria-label={closeTabLabel(tab, name, t)} onClick={() => void closeFileTab(tab)}>×</button></span>; })}</div> : undefined}
       headerActions={(
         <>
           <button

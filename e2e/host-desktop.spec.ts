@@ -119,6 +119,53 @@ test.describe("Host desktop mode", () => {
     await expect(page.getByTestId("editorwisely-tree")).toBeVisible();
   });
 
+  test("FileWisely keeps a PDF preview and its tab beside an open text file", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openSshTab();
+    await api.seedRemotePath("/home/e2e/guide.txt");
+    await api.seedRemotePath("/home/e2e/manual.pdf");
+    await page.getByTestId("local-fs-tool").click();
+    await page.getByTestId("desktop-icon-filewisely").click();
+
+    await page.getByTestId("editorwisely-tree-file").filter({ hasText: "guide.txt" }).click();
+    await expect(page.getByTestId("editorwisely-editor")).toBeVisible();
+    await page.getByTestId("editorwisely-tree-file").filter({ hasText: "manual.pdf" }).click();
+
+    const tabs = page.getByTestId("filewisely-document-tabs");
+    await expect(page.getByTestId("filewisely-native-pdf")).toBeVisible();
+    await expect(tabs.getByRole("tab", { name: "manual.pdf" })).toHaveAttribute("aria-selected", "true");
+    await tabs.getByRole("tab", { name: "guide.txt" }).click();
+    await expect(page.getByTestId("editorwisely-editor")).toBeVisible();
+    await expect(page.getByTestId("filewisely-native-pdf")).toHaveCount(0);
+    await tabs.getByRole("button", { name: "Close manual.pdf" }).click();
+    await expect(tabs.getByRole("tab", { name: "manual.pdf" })).toHaveCount(0);
+    await expect(tabs.getByRole("tab", { name: "guide.txt" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("editorwisely-editor")).toBeVisible();
+  });
+
+  test("FileWisely keeps an image preview and its tab beside an open text file", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openSshTab();
+    await api.seedRemotePath("/home/e2e/guide.txt");
+    await api.seedRemotePath("/home/e2e/photo.png");
+    await page.getByTestId("local-fs-tool").click();
+    await page.getByTestId("desktop-icon-filewisely").click();
+
+    await page.getByTestId("editorwisely-tree-file").filter({ hasText: "guide.txt" }).click();
+    await page.getByTestId("editorwisely-tree-file").filter({ hasText: "photo.png" }).click();
+
+    const tabs = page.getByTestId("filewisely-document-tabs");
+    await expect(page.getByTestId("filewisely-image-preview")).toBeVisible();
+    await expect(tabs.getByRole("tab", { name: "photo.png" })).toHaveAttribute("aria-selected", "true");
+    await tabs.getByRole("tab", { name: "guide.txt" }).click();
+    await expect(page.getByTestId("editorwisely-editor")).toBeVisible();
+    await tabs.getByRole("button", { name: "Close photo.png" }).click();
+    await expect(tabs.getByRole("tab", { name: "guide.txt" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("editorwisely-editor")).toBeVisible();
+  });
+
   test("FileWisely desktop icon stays fully visible above the dock in a short window", async ({ page }) => {
     await gotoApp(page);
     await page.setViewportSize({ width: 1280, height: 680 });
