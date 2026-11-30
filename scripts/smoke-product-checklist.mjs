@@ -1992,6 +1992,35 @@ pass(
   } else {
     fail("docs.current-product-scope", `remove retired workspace sections and paths from ${staleDocs.join(", ")}`);
   }
+
+  const releaseNotes = read("RELEASE_NOTES.md");
+  const changelog = read("CHANGELOG.md");
+  const releaseArchive = read("release-notes/v0.1.4.md").trim();
+  const nextReleaseHeading = releaseNotes.indexOf("\n# ");
+  const release014 = (nextReleaseHeading >= 0 ? releaseNotes.slice(0, nextReleaseHeading) : releaseNotes).trim();
+  const changelogStart = changelog.indexOf("## [0.1.4]");
+  const changelog013 = changelog.indexOf("\n## [0.1.3]");
+  const changelog014 = (changelogStart >= 0 && changelog013 > changelogStart
+    ? changelog.slice(changelogStart, changelog013)
+    : "").trim();
+  const retiredOpen = /in EditorWisely|in MarkWisely|EditorWisely 窗口|在 MarkWisely/;
+  const describesFileWisely = (body) => body.includes("FileWisely")
+    && body.includes("全能文件台")
+    && body.includes("Markdown")
+    && body.includes("PDF")
+    && body.includes("no longer separate Dock apps")
+    && body.includes("不再单独提供 MarkWisely 和 EditorWisely")
+    && !retiredOpen.test(body);
+  const releaseAligned = release014.startsWith("# FileWisely v0.1.4")
+    && releaseArchive === release014
+    && changelog014.startsWith("## [0.1.4]")
+    && describesFileWisely(release014)
+    && describesFileWisely(changelog014);
+  if (releaseAligned) {
+    pass("docs.release-0.1.4", "0.1.4 notes describe FileWisely as the only file workspace");
+  } else {
+    fail("docs.release-0.1.4", "0.1.4 notes must describe FileWisely and keep older editor names out of open-file instructions");
+  }
 }
 
 blocked(

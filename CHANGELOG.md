@@ -1,20 +1,20 @@
 # Changelog
 
-## [0.1.4] - 2026-11-25
+## [0.1.4] - 2026-11-30
 
-Expand EditorWisely into a local and remote file workspace, and open operating-system file requests directly in the matching editor.
+Make FileWisely the only file workspace on Home and SSH Desktops. MarkWisely and EditorWisely are no longer separate Dock apps.
 
-- Add a lazy-loaded directory tree to EditorWisely and keep multiple files open in tabs
-- Route OS-opened local text files to EditorWisely in a full-window workspace
-- Route OS-opened Markdown files directly to the requested document in MarkWisely
-- Preserve the Home workspace while activating the appropriate Desktop app for an incoming file
+- Open Markdown, text, source, PDF, and image files in one window with shared document tabs
+- Keep a directory tree that shows full names, remembers its width, and follows the active file
+- Keep Markdown writing, syntax-highlighted text editing, and preview status in English and Chinese
+- Open any supported file from the welcome page; local files use Home, remote files use the connected SSH session
 
-扩展 EditorWisely 的本机和远程文件工作区，并让操作系统的文件打开请求直接进入对应编辑器。
+让 FileWisely（全能文件台）成为 Home 与 SSH Desktop 上唯一的文件工作台。Dock 不再单独提供 MarkWisely 和 EditorWisely。
 
-- EditorWisely 新增按需加载的目录树，支持通过多个标签同时打开文件
-- 操作系统打开的本机文本文件直接进入铺满窗口的 EditorWisely 工作区
-- 操作系统打开的 Markdown 文件直接显示在 MarkWisely 对应文档中
-- 收到文件打开请求时保留 Home 工作区，并激活对应 Desktop 应用
+- 在同一个窗口里打开 Markdown、文本、源码、PDF 和图片，并共用文档标签
+- 目录树完整显示文件名，记住宽度，并跟随当前文件
+- 保留 Markdown 写作、带语法高亮的文本编辑，以及中英文预览状态
+- 欢迎页可打开任意支持的文件；本机文件使用 Home，远程文件沿用已连接的 SSH 会话
 
 ## [0.1.3] - 2026-11-24
 
