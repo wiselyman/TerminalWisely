@@ -78,53 +78,59 @@
 
 **Files:** 新增 `src/lib/fileWiselyTree.ts`、`src/lib/fileWiselyTree.test.ts`；改 `src/components/desktop/EditorWiselyTree.tsx`、`src/e2e/tauriCoreMock.ts`、`src/e2eBootstrap.ts`、`e2e/tw-e2e.ts`、`e2e/home-local-terminal-chat.spec.ts`。
 
-- [ ] Vitest：`treeRootForActivePath` 在根内保持根、在根外换到最长匹配根或父目录。
-- [ ] Playwright：展开目录 A，再从树里打开目录 B 下的文件，A 仍是 `aria-expanded="true"`。
-- [ ] 看到两条测试失败。
-- [ ] 实现并通过。提交。
+- [x] Vitest：`treeRootForActivePath` 在根内保持根、在根外换到最长匹配根或父目录。
+- [x] Playwright：展开目录 A，再从树里打开目录 B 下的文件，A 仍是 `aria-expanded="true"`。
+- [x] 看到两条测试失败。
+- [x] 实现并通过。提交。
 
 ### Task 2：树完整显示
 
 **Files:** `EditorWiselyTree.tsx`、`EditorWiselyWindow.css`、`FileWiselyWindow.tsx`、`FileWiselyWindow.css`、`e2e/home-local-terminal-chat.spec.ts`。
 
-- [ ] Playwright：长文件名的名称元素 `scrollWidth <= clientWidth`；200 个文件的目录里经系统打开最后一个，高亮行在树的可视区内；拖动 `filewisely-tree-resizer` 后树变宽，折叠再展开宽度不变；树底部不超出窗口。
-- [ ] 看到失败，实现并通过。提交。
+- [x] Playwright：长文件名的名称元素 `scrollWidth <= clientWidth`；200 个文件的目录里经系统打开最后一个，高亮行在树的可视区内；拖动 `filewisely-tree-resizer` 后树变宽，折叠再展开宽度不变；树底部不超出窗口。
+- [x] 看到失败，实现并通过。提交。
 
 ### Task 3：树头部操作与目录状态
 
 **Files:** `EditorWiselyTree.tsx`、`EditorWiselyWindow.css`、`src/i18n/locales/{en,zh-CN}/tools.json`、`tauriCoreMock.ts`、E2E。
 
-- [ ] Playwright：上一级、选择文件夹、刷新各自生效；打开隐藏文件开关后出现点文件；空目录显示“Empty folder”；失败目录在该目录下显示错误。
-- [ ] 看到失败，实现并通过。提交。
+- [x] Playwright：上一级、选择文件夹、刷新各自生效；打开隐藏文件开关后出现点文件；空目录显示“Empty folder”；失败目录在该目录下显示错误。
+- [x] 看到失败，实现并通过。提交。
 
 ### Task 4：预览不被弹回，并有标签
 
 **Files:** 新增 `src/lib/fileWiselyTabs.ts`、`src/lib/fileWiselyTabs.test.ts`；改 `FileWiselyWindow.tsx`、`e2e/host-desktop.spec.ts`。
 
-- [ ] Vitest：标签合并顺序、关闭后的下一个活动路径。
-- [ ] Playwright：先开文本，再点 PDF，预览保持可见且其标签选中；点回文本标签回到编辑器；关闭 PDF 标签回到文本。
-- [ ] 看到失败，实现并通过。提交。
+- [x] Vitest：标签合并顺序、关闭后的下一个活动路径。
+- [x] Playwright：先开文本，再点 PDF，预览保持可见且其标签选中；点回文本标签回到编辑器；关闭 PDF 标签回到文本。
+- [x] 看到失败，实现并通过。提交。
 
 ### Task 5：主题与内容区工具栏
 
 **Files:** `EditorWiselyWindow.tsx`、`EditorWiselyWindow.css`、`FileWiselyWindow.css`、`MarkWiselyWindow.tsx`、E2E、视觉基线。
 
-- [ ] Playwright：深色主题下 `editorwisely-editor` 背景不是白色，活动标签文字与背景对比度不低于 4.5；Markdown 视图里侧栏开关、视图切换、文档菜单、大纲开关的 `top` 相同；文本视图里查找与保存按钮在同一行。
-- [ ] 看到失败，实现并通过。必要时更新 `markwisely-editor-*` 基线。提交。
+- [x] Playwright：深色主题下 `editorwisely-editor` 背景不是白色，活动标签文字与背景对比度不低于 4.5；Markdown 视图里侧栏开关、视图切换、文档菜单、大纲开关的 `top` 相同；文本视图里查找与保存按钮在同一行。
+- [x] 看到失败，实现并通过。必要时更新 `markwisely-editor-*` 基线。提交。
 
 ### Task 6：欢迎页一步打开
 
 **Files:** `FileWiselyWindow.tsx`、`MarkWiselyWindow.tsx`、`MarkWiselyFilePicker.tsx`、文案、E2E。
 
-- [ ] Playwright：欢迎页点 `markwisely-open-document`，选择器里能直接看到并选中文本文件进入编辑器、选中 Markdown 进入 Markdown 视图；最近文件里两类都有。改写依赖 `filewisely-open-text` 两步流程的用例。
-- [ ] 看到失败，实现并通过。提交。
+- [x] Playwright：欢迎页点 `markwisely-open-document`，选择器里能直接看到并选中文本文件进入编辑器、选中 Markdown 进入 Markdown 视图；最近文件里两类都有。改写依赖 `filewisely-open-text` 两步流程的用例。
+- [x] 看到失败，实现并通过。提交。
 
 ### Task 7：收口
 
-- [ ] 浅色与深色、窗口化与最大化截图，逐张看过。
-- [ ] 更新 `docs/TEST_MATRIX.md` 的 FileWisely 行与 `docs/HANDOFF.md`。
-- [ ] `node scripts/check-no-agent-hardcoding.mjs` PASS，`./scripts/run-all-tests.sh` 全部 PASS。
-- [ ] 提交并推送 `main`。
+- [x] 浅色与深色、窗口化与最大化截图，逐张看过。
+- [x] 更新 `docs/TEST_MATRIX.md` 的 FileWisely 行与 `docs/HANDOFF.md`。
+- [x] `node scripts/check-no-agent-hardcoding.mjs` PASS，`./scripts/run-all-tests.sh` 全部 PASS。
+- [x] 提交并推送 `main`。
+
+## 实现说明
+
+- Markdown 侧栏默认关闭，里面是工作区快速打开和全文搜索，已有 E2E 覆盖，因此保留侧栏和它的开关，只把大纲开关并入同一行。
+- 树头部按钮复用已有的 `localFs.goUp`、`markwisely.chooseFolder`、`localFs.showHidden`、`localFs.hideHidden`、`localFs.refresh`、`localFs.empty`。新增文案是 `editor.treeResize`、`fileWisely.openFile`、`fileWisely.closePreview`。
+- 深色主题下编辑区发白、标签对比度不足，是复现后补进 Task 5 的。
 
 ## 不在这次范围
 
