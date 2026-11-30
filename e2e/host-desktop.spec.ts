@@ -908,13 +908,18 @@ test.describe("Host desktop mode", () => {
     await page.getByTestId("markwisely-create-submit").click();
     await expect(panel.locator(".vditor-ir")).toBeVisible({ timeout: 30_000 });
     await expect(panel.getByRole("button", { name: /All files|全部文件/i })).toHaveCount(0);
+    await panel.getByTestId("markwisely-document-actions").click();
+    await panel.getByRole("menuitem", { name: "Open Markdown" }).click();
+    const markdownPicker = page.getByRole("dialog", { name: "Open Markdown file" });
+    await expect(markdownPicker.getByRole("button", { name: "note.md" })).toBeVisible();
+    await expect(markdownPicker.getByText("app.log")).toHaveCount(0);
+    await markdownPicker.getByRole("button", { name: "Cancel" }).click();
     await page.getByRole("button", { name: "Close note.md" }).click();
     await expect(page.getByTestId("markwisely-home")).toBeVisible();
     await page.getByTestId("markwisely-open-document").click();
     await page.getByRole("dialog", { name: "Choose folder" }).getByRole("button", { name: "Use this folder" }).click();
-    const markdownEntry = page.getByTestId("markwisely-picker").getByRole("button", { name: "note.md" });
+    const markdownEntry = page.getByRole("dialog", { name: "Open file" }).getByRole("button", { name: "note.md" });
     await expect(markdownEntry).toBeVisible();
-    await expect(panel.getByText("app.log")).toHaveCount(0);
     await markdownEntry.click();
     await expect(panel.locator(".vditor-ir")).toContainText("UNIQUE_WYSIWYG_MARKER_42", { timeout: 30_000 });
 

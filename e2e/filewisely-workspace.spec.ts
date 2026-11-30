@@ -320,9 +320,11 @@ test.describe("FileWisely welcome", () => {
 
     await page.getByRole("button", { name: "Close welcome-note.txt" }).click();
     await openFromWelcome("welcome-note.md");
-    await expect(page.getByTestId("markwisely-editor-view")).toBeVisible();
+    await expect(page.getByTestId("markwisely-editor-view")).toContainText("Welcome");
+    await expect(page.getByTestId("markwisely-save-status")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Close welcome-note.md" }).click();
+    await expect(page.getByTestId("markwisely-home")).toBeVisible();
     const recents = page.getByTestId("markwisely-recent");
     await expect(recents).toHaveCount(2);
     await expect(recents.nth(0)).toContainText("welcome-note.md");
