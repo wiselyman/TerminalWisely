@@ -1,9 +1,22 @@
 import type { Extension } from "@codemirror/state";
 import { StreamLanguage } from "@codemirror/language";
 import { simpleMode } from "@codemirror/legacy-modes/mode/simple-mode";
-import { c, kotlin } from "@codemirror/legacy-modes/mode/clike";
+import { c, csharp, dart, kotlin, objectiveCpp, scala } from "@codemirror/legacy-modes/mode/clike";
+import { clojure } from "@codemirror/legacy-modes/mode/clojure";
+import { cmake } from "@codemirror/legacy-modes/mode/cmake";
+import { diff } from "@codemirror/legacy-modes/mode/diff";
 import { dockerFile } from "@codemirror/legacy-modes/mode/dockerfile";
+import { erlang } from "@codemirror/legacy-modes/mode/erlang";
+import { groovy } from "@codemirror/legacy-modes/mode/groovy";
+import { haskell } from "@codemirror/legacy-modes/mode/haskell";
+import { julia } from "@codemirror/legacy-modes/mode/julia";
+import { lua } from "@codemirror/legacy-modes/mode/lua";
+import { nginx } from "@codemirror/legacy-modes/mode/nginx";
+import { perl } from "@codemirror/legacy-modes/mode/perl";
+import { powerShell } from "@codemirror/legacy-modes/mode/powershell";
 import { properties } from "@codemirror/legacy-modes/mode/properties";
+import { protobuf } from "@codemirror/legacy-modes/mode/protobuf";
+import { r } from "@codemirror/legacy-modes/mode/r";
 import { ruby } from "@codemirror/legacy-modes/mode/ruby";
 import { shell } from "@codemirror/legacy-modes/mode/shell";
 import { swift } from "@codemirror/legacy-modes/mode/swift";
@@ -35,6 +48,14 @@ const makefile = StreamLanguage.define(simpleMode({
   ],
 }));
 
+const gomod = StreamLanguage.define(simpleMode({
+  start: [
+    { regex: /#.*/, token: "comment" },
+    { regex: /\b(?:module|go|require|replace|exclude|retract|toolchain)\b/, token: "keyword" },
+    { regex: /\bv?\d+\.\d+(?:\.\d+)?(?:[-+][\w.]+)?\b/, token: "number" },
+  ],
+}));
+
 const languageExtensions: Record<string, () => Extension> = {
   javascript: () => javascript().extension,
   jsx: () => javascript({ jsx: true }).extension,
@@ -63,6 +84,25 @@ const languageExtensions: Record<string, () => Extension> = {
   properties: () => StreamLanguage.define(properties),
   dockerfile: () => StreamLanguage.define(dockerFile),
   makefile: () => makefile,
+  cmake: () => StreamLanguage.define(cmake),
+  gomod: () => gomod,
+  nginx: () => StreamLanguage.define(nginx),
+  csharp: () => StreamLanguage.define(csharp),
+  objectivecpp: () => StreamLanguage.define(objectiveCpp),
+  scala: () => StreamLanguage.define(scala),
+  dart: () => StreamLanguage.define(dart),
+  lua: () => StreamLanguage.define(lua),
+  perl: () => StreamLanguage.define(perl),
+  protobuf: () => StreamLanguage.define(protobuf),
+  diff: () => StreamLanguage.define(diff),
+  powershell: () => StreamLanguage.define(powerShell),
+  groovy: () => StreamLanguage.define(groovy),
+  less: () => css().extension,
+  r: () => StreamLanguage.define(r),
+  julia: () => StreamLanguage.define(julia),
+  haskell: () => StreamLanguage.define(haskell),
+  clojure: () => StreamLanguage.define(clojure),
+  erlang: () => StreamLanguage.define(erlang),
 };
 
 export function editorLanguageExtension(language: string): Extension | null {

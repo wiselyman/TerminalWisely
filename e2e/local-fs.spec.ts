@@ -111,6 +111,7 @@ test.describe("Local FS panel", () => {
     const activeFile = tree.getByTestId("editorwisely-tree-file").filter({ hasText: "vision_pipeline.cpp" });
     await expect(activeFile).toBeVisible();
     await expect(activeFile).toHaveClass(/is-active/);
+    await expect(activeFile.locator(".local-fs-entry-icon.is-code")).toBeVisible();
   });
 
   test("opens desktop + file manager float with file tree", async ({ page }) => {

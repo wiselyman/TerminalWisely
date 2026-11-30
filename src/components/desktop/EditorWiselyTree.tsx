@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { ArrowUp, ChevronDown, ChevronRight, Eye, EyeOff, FileText, Folder, FolderOpen, RefreshCw } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronRight, Eye, EyeOff, Folder, FolderOpen, RefreshCw } from "lucide-react";
+import { LocalFsEntryIcon } from "../LocalFsIcons";
 import { listLocalDirectory, listLocalRoots } from "../../lib/localFsApi";
 import { desktopTargetKey, type DesktopTarget } from "../../lib/desktopTarget";
 import {
@@ -289,7 +290,7 @@ export function EditorWiselyTree({ target, activePath, onOpen, width, requestedR
         data-testid={isDirectory ? "editorwisely-tree-directory" : "editorwisely-tree-file"}
         onClick={() => isDirectory ? toggleDirectory(entry) : onOpen(entry.path)}
       >
-        {isDirectory ? isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} /> : <FileText size={14} />}
+        {isDirectory ? isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} /> : <LocalFsEntryIcon kind="file" name={entry.name} />}
         {isDirectory ? <Folder size={14} /> : null}
         <span className="editorwisely-tree-name">{entry.name}</span>
       </button>

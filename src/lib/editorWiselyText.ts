@@ -31,10 +31,37 @@ const modes: Record<string, string> = {
   sh: "shell", bash: "shell", zsh: "shell", fish: "shell", ksh: "shell", sql: "sql", go: "go", java: "java", kt: "kotlin",
   swift: "swift", rb: "ruby", php: "php", ini: "properties", conf: "properties", txt: "text",
   log: "text", env: "properties", dockerfile: "dockerfile",
+  cmake: "cmake", mk: "makefile", cfg: "properties", properties: "properties", editorconfig: "properties",
+  cs: "csharp", mm: "objectivecpp", scala: "scala", dart: "dart", lua: "lua", pl: "perl", pm: "perl",
+  proto: "protobuf", diff: "diff", patch: "diff", ps1: "powershell", psm1: "powershell", gradle: "groovy",
+  kts: "kotlin", less: "less", mdx: "markdown", plist: "xml", ipynb: "json", r: "r", jl: "julia",
+  hs: "haskell", clj: "clojure", cljs: "clojure", groovy: "groovy", erl: "erlang", hrl: "erlang",
 };
+
+const basenames: Record<string, string> = {
+  "cmakelists.txt": "cmake",
+  makefile: "makefile",
+  gnumakefile: "makefile",
+  dockerfile: "dockerfile",
+  containerfile: "dockerfile",
+  "go.mod": "gomod",
+  "cargo.lock": "toml",
+  gemfile: "ruby",
+  rakefile: "ruby",
+  podfile: "ruby",
+  fastfile: "ruby",
+  brewfile: "ruby",
+  vagrantfile: "ruby",
+  "nginx.conf": "nginx",
+  ".env": "properties",
+  ".editorconfig": "properties",
+};
+
 export function editorLanguageForPath(path: string): string {
   const base = path.split(/[\\/]/).pop()?.toLowerCase() ?? "";
-  if (base === "dockerfile" || base.startsWith("dockerfile.")) return "dockerfile";
-  if (base === "makefile" || base === "gnumakefile") return "makefile";
+  const named = basenames[base];
+  if (named) return named;
+  if (base.startsWith("dockerfile.") || base.startsWith("containerfile.")) return "dockerfile";
+  if (base.startsWith(".env.")) return "properties";
   return modes[base.split(".").pop() ?? ""] ?? "text";
 }

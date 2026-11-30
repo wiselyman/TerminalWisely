@@ -1,3 +1,4 @@
+import { editorLanguageForPath } from "../lib/editorWiselyText";
 import type { LocalEntryKind } from "../types";
 
 const entryIconProps = {
@@ -60,48 +61,6 @@ const SHELL_EXTS = new Set([
   "cmd",
 ]);
 
-const CODE_EXTS = new Set([
-  "py",
-  "rs",
-  "js",
-  "jsx",
-  "ts",
-  "tsx",
-  "mjs",
-  "cjs",
-  "go",
-  "c",
-  "cc",
-  "cpp",
-  "cxx",
-  "h",
-  "hpp",
-  "java",
-  "kt",
-  "swift",
-  "rb",
-  "php",
-  "lua",
-  "r",
-  "scala",
-  "cs",
-  "vue",
-  "svelte",
-]);
-
-const CONFIG_EXTS = new Set([
-  "json",
-  "yaml",
-  "yml",
-  "toml",
-  "ini",
-  "conf",
-  "cfg",
-  "env",
-  "properties",
-  "xml",
-]);
-
 const TEXT_EXTS = new Set([
   "md",
   "markdown",
@@ -116,6 +75,24 @@ function fileExt(name: string): string | null {
   const idx = name.lastIndexOf(".");
   if (idx <= 0 || idx === name.length - 1) return null;
   return name.slice(idx + 1).toLowerCase();
+}
+
+const CONFIG_LANGUAGES = new Set(["json", "yaml", "toml", "xml", "properties"]);
+
+export type LocalFsFileIconKind = "image" | "archive" | "shell" | "log" | "code" | "config" | "text" | "file";
+
+export function localFsFileIconKind(name: string): LocalFsFileIconKind {
+  const ext = fileExt(name);
+  if (ext && IMAGE_EXTS.has(ext)) return "image";
+  if (ext && ARCHIVE_EXTS.has(ext)) return "archive";
+  if (ext === "log") return "log";
+  if (ext && SHELL_EXTS.has(ext)) return "shell";
+  const language = editorLanguageForPath(name);
+  if (language === "shell" || language === "powershell") return "shell";
+  if (CONFIG_LANGUAGES.has(language)) return "config";
+  if (language === "markdown" || (language === "text" && ext && TEXT_EXTS.has(ext))) return "text";
+  if (language === "text") return "file";
+  return "code";
 }
 
 export function LocalFsFolderIcon() {
@@ -217,16 +194,16 @@ export function LocalFsEntryIcon({
   name: string;
 }) {
   if (kind === "directory") return <LocalFsFolderIcon />;
-  const ext = fileExt(name);
-  if (!ext) return <LocalFsFileIcon />;
-  if (IMAGE_EXTS.has(ext)) return <LocalFsImageIcon />;
-  if (ARCHIVE_EXTS.has(ext)) return <LocalFsArchiveIcon />;
-  if (SHELL_EXTS.has(ext)) return <LocalFsShellIcon />;
-  if (ext === "log") return <LocalFsLogIcon />;
-  if (CODE_EXTS.has(ext)) return <LocalFsCodeIcon />;
-  if (CONFIG_EXTS.has(ext)) return <LocalFsConfigIcon />;
-  if (TEXT_EXTS.has(ext)) return <LocalFsTextIcon />;
-  return <LocalFsFileIcon />;
+  switch (localFsFileIconKind(name)) {
+    case "image": return <LocalFsImageIcon />;
+    case "archive": return <LocalFsArchiveIcon />;
+    case "shell": return <LocalFsShellIcon />;
+    case "log": return <LocalFsLogIcon />;
+    case "code": return <LocalFsCodeIcon />;
+    case "config": return <LocalFsConfigIcon />;
+    case "text": return <LocalFsTextIcon />;
+    default: return <LocalFsFileIcon />;
+  }
 }
 
 export function LocalFsBackIcon() {
