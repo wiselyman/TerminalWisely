@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { tags } from "@lezer/highlight";
 import { save as showSaveDialog } from "@tauri-apps/plugin-dialog";
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { closeBrackets } from "@codemirror/autocomplete";
-import { defaultHighlightStyle, syntaxHighlighting, indentOnInput } from "@codemirror/language";
+import { HighlightStyle, defaultHighlightStyle, syntaxHighlighting, indentOnInput } from "@codemirror/language";
 import { search, searchKeymap, openSearchPanel } from "@codemirror/search";
 import { useTranslation } from "react-i18next";
 import { Save, Search, FolderOpen, PanelLeft } from "lucide-react";
@@ -21,6 +22,28 @@ import { EditorWiselyTree } from "./EditorWiselyTree";
 import "./EditorWiselyWindow.css";
 
 const EMPTY_DOCUMENTS: EditorDocument[] = [];
+
+const darkEditorHighlight = HighlightStyle.define([
+  { tag: [tags.comment, tags.meta], color: "var(--tw-fg-muted)" },
+  { tag: [tags.keyword, tags.operator, tags.modifier], color: "var(--tw-accent-bright)" },
+  { tag: [tags.string, tags.special(tags.string)], color: "#8fd9a8" },
+  { tag: [tags.number, tags.bool, tags.null], color: "#e6c07b" },
+  { tag: [tags.function(tags.variableName), tags.className, tags.typeName], color: "#9fc1ff" },
+  { tag: [tags.propertyName, tags.attributeName], color: "#9fd0c8" },
+  { tag: [tags.variableName, tags.name], color: "var(--tw-fg)" },
+]);
+
+function useDarkEditorTheme() {
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme !== "light");
+  useEffect(() => {
+    const root = document.documentElement;
+    const sync = () => setDark(root.dataset.theme !== "light");
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
+  }, []);
+  return dark;
+}
 
 export function EditorWiselyWindow({ target, embedded = false, showTabs = true }: { target: DesktopTarget; embedded?: boolean; showTabs?: boolean }) {
   const { t } = useTranslation("tools");
@@ -42,6 +65,7 @@ export function EditorWiselyWindow({ target, embedded = false, showTabs = true }
   const [treeOpen, setTreeOpen] = useState(false);
   const [recentPaths, setRecentPaths] = useState(() => readEditorWiselyRecents(target));
   const dirty = docs.some((d) => d.text !== d.savedText);
+  const darkTheme = useDarkEditorTheme();
 
   useEffect(() => {
     setRecentPaths(readEditorWiselyRecents(target));
@@ -61,10 +85,10 @@ export function EditorWiselyWindow({ target, embedded = false, showTabs = true }
     if (!host.current || !active || active.loading) return;
     viewRef.current?.destroy();
     const lang = editorLanguageExtension(active.language);
-    const state = EditorState.create({ doc: active.text, extensions: [lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), history(), closeBrackets(), indentOnInput(), syntaxHighlighting(defaultHighlightStyle, { fallback: true }), search(), ...(lang ? [lang] : []), keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]), EditorView.updateListener.of((update) => { if (update.docChanged) edit(target, active.id, update.state.doc.toString()); if (update.selectionSet) { const pos = update.state.selection.main.head; const line = update.state.doc.lineAt(pos); setCursor({ line: line.number, col: pos - line.from + 1 }); } }), EditorView.theme({ "&": { height: "100%", fontSize: "14px" }, ".cm-scroller": { overflow: "auto", fontFamily: "var(--font-mono, monospace)" } })] });
+    const state = EditorState.create({ doc: active.text, extensions: [lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), history(), closeBrackets(), indentOnInput(), syntaxHighlighting(darkTheme ? darkEditorHighlight : defaultHighlightStyle, { fallback: true }), search(), ...(lang ? [lang] : []), keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]), EditorView.updateListener.of((update) => { if (update.docChanged) edit(target, active.id, update.state.doc.toString()); if (update.selectionSet) { const pos = update.state.selection.main.head; const line = update.state.doc.lineAt(pos); setCursor({ line: line.number, col: pos - line.from + 1 }); } }), EditorView.theme({ "&": { height: "100%", fontSize: "14px", color: "var(--tw-fg)", backgroundColor: "var(--tw-bg)" }, ".cm-scroller": { overflow: "auto", fontFamily: "var(--tw-mono-font, monospace)", backgroundColor: "var(--tw-bg)" }, ".cm-content": { caretColor: "var(--tw-fg)" }, ".cm-gutters": { backgroundColor: "var(--tw-surface)", color: "var(--tw-fg-muted)", border: "none" }, ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--tw-hover)" } }, { dark: darkTheme })] });
     viewRef.current = new EditorView({ state, parent: host.current });
     return () => { viewRef.current?.destroy(); viewRef.current = null; };
-  }, [active?.id, active?.loading, target, edit]);
+  }, [active?.id, active?.loading, darkTheme, target, edit]);
 
   useEffect(() => {
     if (!active || active.text === active.savedText || active.saving || active.error) return;
@@ -73,11 +97,11 @@ export function EditorWiselyWindow({ target, embedded = false, showTabs = true }
   }, [active?.id, active?.text, active?.savedText, active?.saving, active?.error, target, save]);
 
   const requestClose = (id: string) => { const doc = docs.find((d) => d.id === id); if (doc && doc.text !== doc.savedText) setConfirmClose(id); else close(target, id); };
-  return <DesktopAppWindow embedded={embedded} appId="filewisely" title="FileWisely" leading={<FileWiselyIcon />} panelTestId="editorwisely-window" floatTestId="editorwisely-window-float" minimizeTestId="editorwisely-minimize" maximizeTestId="editorwisely-maximize" closeTestId="editorwisely-close" bodyClassName="editorwisely-window filewisely-window" onCloseRequest={() => { if (dirty) { const id = active?.id; if (id) setConfirmClose(id); return false; } closeApp("filewisely"); return true; }} headerLeadingActions={showTabs ? <div className="editorwisely-tabs" role="tablist">{docs.map((doc) => <span className={`editorwisely-tab${doc.id === activeId ? " active" : ""}`} key={doc.id}><button role="tab" aria-selected={doc.id === activeId} onClick={() => activate(target, doc.id)}>{doc.path.split(/[\\/]/).pop()} {doc.text !== doc.savedText ? "●" : ""}</button><button aria-label={t("editor.closeDocument", { name: doc.path.split(/[\\/]/).pop() })} onClick={() => requestClose(doc.id)}>×</button></span>)}</div> : undefined} headerActions={<>{!embedded ? <button type="button" className="preview-toolbar-icon" title={t(treeOpen ? "editor.hideTree" : "editor.showTree")} aria-label={t(treeOpen ? "editor.hideTree" : "editor.showTree")} aria-pressed={treeOpen} data-testid="editorwisely-tree-toggle" onClick={() => setTreeOpen((open) => !open)}><PanelLeft size={16}/></button> : null}<button className="preview-toolbar-icon" title={t("editor.find")} aria-label={t("editor.find")} onClick={() => { if (viewRef.current) openSearchPanel(viewRef.current); }}><Search size={16}/></button><button className="preview-toolbar-icon" title={t("editor.save")} aria-label={t("editor.save")} onClick={() => void save(target)} disabled={!active || active.text === active.savedText}><Save size={16}/></button></>}>
+  return <DesktopAppWindow embedded={embedded} appId="filewisely" title="FileWisely" leading={<FileWiselyIcon />} panelTestId="editorwisely-window" floatTestId="editorwisely-window-float" minimizeTestId="editorwisely-minimize" maximizeTestId="editorwisely-maximize" closeTestId="editorwisely-close" bodyClassName="editorwisely-window filewisely-window" onCloseRequest={() => { if (dirty) { const id = active?.id; if (id) setConfirmClose(id); return false; } closeApp("filewisely"); return true; }} headerLeadingActions={showTabs ? <div className="editorwisely-tabs" role="tablist">{docs.map((doc) => <span className={`editorwisely-tab${doc.id === activeId ? " active" : ""}`} key={doc.id}><button role="tab" aria-selected={doc.id === activeId} onClick={() => activate(target, doc.id)}>{doc.path.split(/[\\/]/).pop()} {doc.text !== doc.savedText ? "●" : ""}</button><button aria-label={t("editor.closeDocument", { name: doc.path.split(/[\\/]/).pop() })} onClick={() => requestClose(doc.id)}>×</button></span>)}</div> : undefined} headerActions={!embedded ? <button type="button" className="preview-toolbar-icon" title={t(treeOpen ? "editor.hideTree" : "editor.showTree")} aria-label={t(treeOpen ? "editor.hideTree" : "editor.showTree")} aria-pressed={treeOpen} data-testid="editorwisely-tree-toggle" onClick={() => setTreeOpen((open) => !open)}><PanelLeft size={16}/></button> : undefined}>
     <div className="editorwisely-workspace">
       {treeOpen ? <EditorWiselyTree target={target} activePath={active?.path ?? null} onOpen={(path) => void openPath(path)} /> : null}
       <main className="editorwisely-main">
-        <div className="editorwisely-toolbar"><span>{active?.path ?? t("editor.empty")}</span><span>{active?.loading ? t("editor.loading") : active?.saving ? t("editor.saving") : active && active.text === active.savedText ? t("editor.saved") : t("editor.unsaved")}</span></div>
+        <div className="editorwisely-toolbar"><span className="editorwisely-toolbar-path">{active?.path ?? t("editor.empty")}</span><span className="editorwisely-toolbar-actions"><button type="button" className="preview-toolbar-icon" title={t("editor.find")} aria-label={t("editor.find")} onClick={() => { if (viewRef.current) openSearchPanel(viewRef.current); }}><Search size={16}/></button><button type="button" className="preview-toolbar-icon" title={t("editor.save")} aria-label={t("editor.save")} onClick={() => void save(target)} disabled={!active || active.text === active.savedText}><Save size={16}/></button><span>{active?.loading ? t("editor.loading") : active?.saving ? t("editor.saving") : active && active.text === active.savedText ? t("editor.saved") : t("editor.unsaved")}</span></span></div>
         {active?.error ? <div role="alert" className="editorwisely-error">{t(`editor.error.${active.error}`, { defaultValue: active.error })}{target.kind === "local" ? <button type="button" data-testid="editorwisely-save-as" onClick={() => void saveAs(active)}>{t("editor.saveAs")}</button> : null}</div> : null}
         {active ? active.loading ? <div className="editorwisely-loading" role="status">{t("editor.loading")}</div> : <div className="editorwisely-cm" ref={host} data-testid="editorwisely-editor"/> : <section className="editorwisely-home" data-testid="editorwisely-home"><header><FileWiselyIcon/><div><h2>FileWisely</h2><p>{t("editor.subtitle")}</p></div></header><button type="button" data-testid="editorwisely-open-document" onClick={() => setPickerOpen(true)}><FolderOpen/><span>{t("editor.openDocument")}</span></button><section><h3>{t("editor.recentTitle")}</h3>{recentPaths.length ? recentPaths.map((path) => <button type="button" className="editorwisely-recent" key={path} onClick={() => void openPath(path)}><strong>{path.split(/[\\/]/).pop()}</strong><small>{path}</small></button>) : <p>{t("editor.noRecentFiles")}</p>}</section></section>}
         {active ? <footer className="editorwisely-status"><span>{active.language}</span><span>Ln {cursor.line}, Col {cursor.col}</span><span>UTF-8{active.format.bom ? " BOM" : ""}</span><span>{active.format.newline === "\r\n" ? "CRLF" : "LF"}</span></footer> : null}

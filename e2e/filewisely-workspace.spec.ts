@@ -211,3 +211,84 @@ test.describe("FileWisely file tree", () => {
     await expect(treeFile(page, "e2e-file.txt")).toBeVisible();
   });
 });
+
+test.describe("FileWisely content chrome", () => {
+  test("uses a readable dark editor and active tab", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openHome();
+    await api.seedLocalText("/tmp/e2e-dir/theme-sample.txt", "theme sample\n");
+    await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+    await openLocalFileWisely(page);
+    await treeDirectory(page, "e2e-dir").click();
+    await treeFile(page, "theme-sample.txt").click();
+
+    const editorBackground = await page.getByTestId("editorwisely-editor").evaluate((host) => {
+      let current: Element | null = host.querySelector(".cm-content") ?? host;
+      while (current) {
+        const color = getComputedStyle(current).backgroundColor;
+        const parts = color.match(/[\d.]+/g)?.map(Number) ?? [];
+        if (parts.length === 3 || (parts.length >= 4 && parts[3] > 0.2)) return color;
+        current = current.parentElement;
+      }
+      return "transparent";
+    });
+    expect(editorBackground).not.toBe("rgb(255, 255, 255)");
+
+    const contrast = await page.getByTestId("filewisely-document-tabs").getByRole("tab", { selected: true }).evaluate((tab) => {
+      const opaqueBackground = (element: Element | null) => {
+        let current = element;
+        while (current) {
+          const color = getComputedStyle(current).backgroundColor;
+          const parts = color.match(/[\d.]+/g)?.map(Number) ?? [];
+          if (parts.length === 3 || (parts.length >= 4 && parts[3] > 0.2)) return color;
+          current = current.parentElement;
+        }
+        return "rgb(0, 0, 0)";
+      };
+      const style = getComputedStyle(tab);
+      const parse = (color: string) => color.match(/\d+/g)?.slice(0, 3).map(Number) ?? [0, 0, 0];
+      const channel = (value: number) => {
+        const scaled = value / 255;
+        return scaled <= 0.04045 ? scaled / 12.92 : ((scaled + 0.055) / 1.055) ** 2.4;
+      };
+      const luminance = (color: string) => {
+        const [red, green, blue] = parse(color);
+        return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
+      };
+      const foreground = luminance(style.color);
+      const background = luminance(opaqueBackground(tab));
+      const lighter = Math.max(foreground, background);
+      const darker = Math.min(foreground, background);
+      return (lighter + 0.05) / (darker + 0.05);
+    });
+    expect(contrast).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test("keeps Markdown controls on one row and text controls on one row", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openHome();
+    await api.seedLocalText("/tmp/e2e-dir/toolbar-note.md", "# Toolbar\n");
+    await api.seedLocalText("/tmp/e2e-dir/toolbar-note.txt", "toolbar\n");
+    await openLocalFileWisely(page);
+    await treeDirectory(page, "e2e-dir").click();
+    await treeFile(page, "toolbar-note.md").click();
+    await expect(page.getByTestId("markwisely-editor-view")).toBeVisible();
+
+    const markdownTops = await page.evaluate(() => {
+      const ids = ["markwisely-sidebar-toggle", "markwisely-view-mode-toggle", "markwisely-document-actions", "markwisely-outline-toggle"];
+      return ids.map((id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect().top ?? null);
+    });
+    expect(markdownTops.every((top) => top !== null)).toBe(true);
+    expect(Math.max(...markdownTops as number[]) - Math.min(...markdownTops as number[])).toBeLessThanOrEqual(1);
+
+    await treeFile(page, "toolbar-note.txt").click();
+    const textTops = await page.evaluate(() => {
+      const buttons = [...document.querySelectorAll("button")].filter((button) => button.getAttribute("aria-label") === "Find and replace" || button.getAttribute("aria-label") === "Save");
+      return buttons.map((button) => button.getBoundingClientRect().top);
+    });
+    expect(textTops).toHaveLength(2);
+    expect(Math.abs(textTops[0] - textTops[1])).toBeLessThanOrEqual(1);
+  });
+});

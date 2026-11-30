@@ -36,6 +36,17 @@
   overflow: hidden;
 }
 
+.filewisely-content .markwisely-embedded-tools {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+}
+
+.filewisely-content .markwisely-embedded-tools .markwisely-window-header-tools {
+  margin-left: 0;
+}
+
 .filewisely-content > .desktop-app-embedded-body {
   display: flex;
   flex: 1 1 auto;
