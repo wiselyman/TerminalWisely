@@ -1,22 +1,43 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronRight, FileText, Folder } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronRight, Eye, EyeOff, FileText, Folder, FolderOpen, RefreshCw } from "lucide-react";
 import { listLocalDirectory, listLocalRoots } from "../../lib/localFsApi";
 import { desktopTargetKey, type DesktopTarget } from "../../lib/desktopTarget";
 import {
   directoryNamesBetween,
   isSameOrDescendantPath,
   sortTreeEntries,
+  treeFolderName,
   treeRootForActivePath,
 } from "../../lib/fileWiselyTree";
 import type { ListLocalDirectoryResult, LocalFsEntry } from "../../types";
 import { useSessionStore } from "../../stores/sessionStore";
 
-type Props = { target: DesktopTarget; activePath: string | null; onOpen: (path: string) => void; width?: number };
+/** A folder the user asked to browse; the nonce lets the same folder be requested again. */
+export type TreeRootRequest = { path: string; nonce: number };
 
-/** The folder the tree asked for and the path the listing resolved it to. */
-type TreeRoot = { requested: string | null; path: string };
+type Props = {
+  target: DesktopTarget;
+  activePath: string | null;
+  onOpen: (path: string) => void;
+  width?: number;
+  requestedRoot?: TreeRootRequest | null;
+  onChooseFolder?: (currentRoot: string | null) => void;
+};
+
+/** The folder the tree asked for, the path the listing resolved it to, and its parent. */
+type TreeRoot = { requested: string | null; path: string; parent: string | null };
+
+const SHOW_HIDDEN_STORAGE_KEY = "filewisely.treeShowHidden.v1";
+
+function readStoredShowHidden(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(SHOW_HIDDEN_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 function errorMessage(reason: unknown) {
   return reason instanceof Error ? reason.message : String(reason);
@@ -28,25 +49,35 @@ function findDirectory(entries: LocalFsEntry[], name: string) {
     ?? directories.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
 }
 
-export function EditorWiselyTree({ target, activePath, onOpen, width }: Props) {
+export function EditorWiselyTree({ target, activePath, onOpen, width, requestedRoot, onChooseFolder }: Props) {
   const { t } = useTranslation("tools");
   const targetKey = desktopTargetKey(target);
   const sessionId = target.kind === "ssh" ? target.sessionId : null;
   const [roots, setRoots] = useState<string[] | null>(null);
   const [root, setRoot] = useState<TreeRoot | null>(null);
+  const [rootError, setRootError] = useState<string | null>(null);
   const [entriesByPath, setEntriesByPath] = useState<Record<string, LocalFsEntry[]>>({});
+  const [errorsByPath, setErrorsByPath] = useState<Record<string, string>>({});
   const [expanded, setExpanded] = useState<string[]>([]);
   const [loading, setLoading] = useState<string[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [showHidden, setShowHidden] = useState(readStoredShowHidden);
   const entriesByPathRef = useRef<Record<string, LocalFsEntry[]>>({});
+  const expandedRef = useRef<string[]>([]);
+  const showHiddenRef = useRef(showHidden);
   const rootRef = useRef<TreeRoot | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const pendingRevealRef = useRef<string | null>(activePath);
+  const followedActivePathRef = useRef<string | null>(null);
+  const handledRootRequestRef = useRef<number | null>(requestedRoot?.nonce ?? null);
+  // Bumped whenever the whole tree is replaced, so listings that started earlier are dropped.
+  const generationRef = useRef(0);
+  expandedRef.current = expanded;
 
   const listDirectory = useCallback(async (path: string | null): Promise<ListLocalDirectoryResult> => {
-    if (sessionId === null) return listLocalDirectory(path, false);
+    if (sessionId === null) return listLocalDirectory(path, showHiddenRef.current);
     return invoke<ListLocalDirectoryResult>("list_remote_directory", {
-      request: { session_id: sessionId, path, show_hidden: false },
+      request: { session_id: sessionId, path, show_hidden: showHiddenRef.current },
     });
   }, [sessionId]);
 
@@ -55,15 +86,39 @@ export function EditorWiselyTree({ target, activePath, onOpen, width }: Props) {
     setEntriesByPath(entriesByPathRef.current);
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
+  const clearTree = useCallback(() => {
     rootRef.current = null;
     entriesByPathRef.current = {};
-    setRoots(null);
     setRoot(null);
+    setRootError(null);
     setEntriesByPath({});
+    setErrorsByPath({});
     setExpanded([]);
-    setError(null);
+    setLoading([]);
+    setRefreshing(false);
+  }, []);
+
+  const loadRoot = useCallback(async (requested: string | null) => {
+    const generation = ++generationRef.current;
+    clearTree();
+    try {
+      const result = await listDirectory(requested);
+      if (generation !== generationRef.current) return;
+      const nextRoot = { requested, path: result.path, parent: result.parent ?? null };
+      rootRef.current = nextRoot;
+      storeEntries(result.path, result.entries);
+      setRoot(nextRoot);
+    } catch (reason) {
+      if (generation === generationRef.current) setRootError(errorMessage(reason));
+    }
+  }, [clearTree, listDirectory, storeEntries]);
+
+  useEffect(() => {
+    let cancelled = false;
+    generationRef.current += 1;
+    followedActivePathRef.current = null;
+    setRoots(null);
+    clearTree();
     const loadRoots = async () => {
       if (sessionId === null) return listLocalRoots();
       const remoteHome = useSessionStore.getState().tabs.find((tab) => tab.id === sessionId)?.remote_home ?? null;
@@ -72,53 +127,102 @@ export function EditorWiselyTree({ target, activePath, onOpen, width }: Props) {
     void loadRoots().then((result) => {
       if (!cancelled) setRoots(result);
     }).catch((reason) => {
-      if (!cancelled) setError(errorMessage(reason));
+      if (!cancelled) setRootError(errorMessage(reason));
     });
     return () => { cancelled = true; };
-  }, [sessionId, targetKey]);
+  }, [clearTree, sessionId, targetKey]);
 
+  // Follows the active file: the root only moves when a newly active file is outside it.
   useEffect(() => {
     if (!roots) return;
     const current = rootRef.current;
-    const currentRoot = current
-      ? [current.path, current.requested].find((candidate) => candidate && (!activePath || isSameOrDescendantPath(activePath, candidate))) ?? null
-      : null;
-    if (currentRoot) return;
-    const requested = treeRootForActivePath(null, roots, activePath);
-    let cancelled = false;
-    rootRef.current = null;
-    entriesByPathRef.current = {};
-    setRoot(null);
-    setEntriesByPath({});
-    setExpanded([]);
-    void listDirectory(requested).then((result) => {
-      if (cancelled) return;
-      const nextRoot = { requested, path: result.path };
-      rootRef.current = nextRoot;
-      storeEntries(result.path, result.entries);
-      setRoot(nextRoot);
-      setError(null);
-    }).catch((reason) => {
-      if (!cancelled) setError(errorMessage(reason));
-    });
-    return () => { cancelled = true; };
-  }, [activePath, listDirectory, roots, storeEntries]);
+    const activeChanged = followedActivePathRef.current !== activePath;
+    followedActivePathRef.current = activePath;
+    if (current) {
+      if (!activeChanged || !activePath) return;
+      if ([current.path, current.requested].some((candidate) => candidate && isSameOrDescendantPath(activePath, candidate))) return;
+    }
+    void loadRoot(treeRootForActivePath(null, roots, activePath));
+  }, [activePath, loadRoot, roots]);
+
+  useEffect(() => {
+    if (!requestedRoot || handledRootRequestRef.current === requestedRoot.nonce) return;
+    handledRootRequestRef.current = requestedRoot.nonce;
+    void loadRoot(requestedRoot.path);
+  }, [loadRoot, requestedRoot]);
 
   const loadChildren = useCallback(async (path: string) => {
+    const generation = generationRef.current;
     setLoading((current) => current.includes(path) ? current : [...current, path]);
+    setErrorsByPath((current) => {
+      if (!(path in current)) return current;
+      const rest = { ...current };
+      delete rest[path];
+      return rest;
+    });
     try {
       const result = await listDirectory(path);
+      if (generation !== generationRef.current) return null;
       // Keyed by the folder's own path: a symlinked folder resolves elsewhere but is rendered here.
       storeEntries(path, result.entries);
-      setError(null);
       return entriesByPathRef.current[path];
     } catch (reason) {
-      setError(errorMessage(reason));
+      if (generation === generationRef.current) setErrorsByPath((current) => ({ ...current, [path]: errorMessage(reason) }));
       return null;
     } finally {
-      setLoading((current) => current.filter((item) => item !== path));
+      if (generation === generationRef.current) setLoading((current) => current.filter((item) => item !== path));
     }
   }, [listDirectory, storeEntries]);
+
+  /** Re-lists the root and every folder the user has opened, keeping what is expanded. */
+  const refresh = useCallback(async () => {
+    const current = rootRef.current;
+    if (!current) {
+      if (roots) await loadRoot(treeRootForActivePath(null, roots, activePath));
+      return;
+    }
+    const generation = ++generationRef.current;
+    const known = new Set([...Object.keys(entriesByPathRef.current), ...expandedRef.current]);
+    const nextEntries: Record<string, LocalFsEntry[]> = {};
+    const nextErrors: Record<string, string> = {};
+    const visit = async (path: string) => {
+      try {
+        const entries = sortTreeEntries((await listDirectory(path)).entries);
+        nextEntries[path] = entries;
+        await Promise.all(entries
+          .filter((entry) => entry.kind === "directory" && known.has(entry.path))
+          .map((entry) => visit(entry.path)));
+      } catch (reason) {
+        nextErrors[path] = errorMessage(reason);
+      }
+    };
+    setRefreshing(true);
+    setLoading([]);
+    await visit(current.path);
+    if (generation !== generationRef.current) return;
+    setRefreshing(false);
+    if (nextErrors[current.path]) {
+      // The root could not be re-read: keep what is on screen and say so.
+      setErrorsByPath((errors) => ({ ...errors, [current.path]: nextErrors[current.path] }));
+      return;
+    }
+    entriesByPathRef.current = nextEntries;
+    setEntriesByPath(nextEntries);
+    setErrorsByPath(nextErrors);
+    setExpanded((paths) => paths.filter((path) => path in nextEntries || path in nextErrors));
+  }, [activePath, listDirectory, loadRoot, roots]);
+
+  const toggleShowHidden = () => {
+    const next = !showHiddenRef.current;
+    showHiddenRef.current = next;
+    setShowHidden(next);
+    try {
+      globalThis.localStorage?.setItem(SHOW_HIDDEN_STORAGE_KEY, next ? "1" : "0");
+    } catch {
+      // The choice still applies for this session when storage is unavailable.
+    }
+    void refresh();
+  };
 
   useEffect(() => {
     if (!root || !activePath) return;
@@ -164,6 +268,14 @@ export function EditorWiselyTree({ target, activePath, onOpen, width }: Props) {
     if (!entriesByPathRef.current[entry.path]) void loadChildren(entry.path);
   };
 
+  const renderDirectoryState = (path: string, depth: number) => {
+    const style = { paddingLeft: `${14 + depth * 14}px` };
+    if (errorsByPath[path]) return <div className="editorwisely-tree-message" style={style} role="alert">{errorsByPath[path]}</div>;
+    if (loading.includes(path)) return <div className="editorwisely-tree-message" style={style} role="status">{t("editor.loading")}</div>;
+    if (entriesByPath[path]?.length === 0) return <div className="editorwisely-tree-message" style={style} role="status">{t("localFs.empty")}</div>;
+    return null;
+  };
+
   const renderEntries = (path: string, depth: number) => (entriesByPath[path] ?? []).map((entry) => {
     const isDirectory = entry.kind === "directory";
     const isExpanded = expanded.includes(entry.path);
@@ -181,17 +293,54 @@ export function EditorWiselyTree({ target, activePath, onOpen, width }: Props) {
         {isDirectory ? <Folder size={14} /> : null}
         <span className="editorwisely-tree-name">{entry.name}</span>
       </button>
-      {isDirectory && isExpanded ? loading.includes(entry.path)
-        ? <div className="editorwisely-tree-message" style={{ paddingLeft: `${28 + depth * 14}px` }} role="status">{t("editor.loading")}</div>
-        : renderEntries(entry.path, depth + 1)
-        : null}
+      {isDirectory && isExpanded ? <>{renderDirectoryState(entry.path, depth + 1)}{renderEntries(entry.path, depth + 1)}</> : null}
     </div>;
   });
 
+  const hiddenLabel = t(showHidden ? "localFs.hideHidden" : "localFs.showHidden");
   return <aside className="editorwisely-tree" data-testid="editorwisely-tree" aria-label={t("editor.treeTitle")} style={width ? { width } : undefined}>
-    <header className="editorwisely-tree-head"><span>{t("editor.treeTitle")}</span>{root ? <small title={root.path}>{root.path}</small> : null}</header>
-    {error ? <div className="editorwisely-tree-message" role="alert">{error}</div> : null}
-    {!root && !error ? <div className="editorwisely-tree-message" role="status">{t("editor.loading")}</div> : null}
-    {root ? <div className="editorwisely-tree-list" ref={listRef}><div className="editorwisely-tree-rows">{renderEntries(root.path, 0)}</div></div> : null}
+    <header className="editorwisely-tree-head">
+      <strong className="editorwisely-tree-root" data-testid="editorwisely-tree-root" title={root?.path}>{root ? treeFolderName(root.path) : t("editor.treeTitle")}</strong>
+      <div className="editorwisely-tree-actions">
+        <button
+          type="button"
+          className="editorwisely-tree-action"
+          title={t("localFs.goUp")}
+          aria-label={t("localFs.goUp")}
+          data-testid="editorwisely-tree-parent"
+          disabled={!root?.parent}
+          onClick={() => root?.parent && void loadRoot(root.parent)}
+        ><ArrowUp size={14} aria-hidden="true" /></button>
+        {onChooseFolder ? <button
+          type="button"
+          className="editorwisely-tree-action"
+          title={t("markwisely.chooseFolder")}
+          aria-label={t("markwisely.chooseFolder")}
+          data-testid="editorwisely-tree-choose-folder"
+          onClick={() => onChooseFolder(root?.path ?? null)}
+        ><FolderOpen size={14} aria-hidden="true" /></button> : null}
+        <button
+          type="button"
+          className="editorwisely-tree-action"
+          title={hiddenLabel}
+          aria-label={hiddenLabel}
+          aria-pressed={showHidden}
+          data-testid="editorwisely-tree-hidden-toggle"
+          onClick={toggleShowHidden}
+        >{showHidden ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}</button>
+        <button
+          type="button"
+          className="editorwisely-tree-action"
+          title={t("localFs.refresh")}
+          aria-label={t("localFs.refresh")}
+          data-testid="editorwisely-tree-refresh"
+          disabled={refreshing || (!root && !rootError)}
+          onClick={() => void refresh()}
+        ><RefreshCw size={14} aria-hidden="true" /></button>
+      </div>
+    </header>
+    {rootError ? <div className="editorwisely-tree-message" role="alert">{rootError}</div> : null}
+    {!root && !rootError ? <div className="editorwisely-tree-message" role="status">{t("editor.loading")}</div> : null}
+    {root ? <div className="editorwisely-tree-list" ref={listRef} aria-busy={refreshing}><div className="editorwisely-tree-rows">{renderDirectoryState(root.path, 0)}{renderEntries(root.path, 0)}</div></div> : null}
   </aside>;
 }

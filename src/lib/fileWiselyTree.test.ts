@@ -7,8 +7,22 @@ import {
   directoryNamesBetween,
   isSameOrDescendantPath,
   sortTreeEntries,
+  treeFolderName,
   treeRootForActivePath,
 } from "./fileWiselyTree";
+
+describe("treeFolderName", () => {
+  it("names a folder by its last path segment", () => {
+    expect(treeFolderName("/Users/me/project")).toBe("project");
+    expect(treeFolderName("/Users/me/project/")).toBe("project");
+    expect(treeFolderName("C:\\Users\\me\\Notes")).toBe("Notes");
+  });
+
+  it("keeps the whole path for a filesystem root", () => {
+    expect(treeFolderName("/")).toBe("/");
+    expect(treeFolderName("C:\\")).toBe("C:\\");
+  });
+});
 
 describe("treeRootForActivePath", () => {
   const roots = ["/Users/me", "/"];

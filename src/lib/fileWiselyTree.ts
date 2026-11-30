@@ -17,6 +17,13 @@ export function isSameOrDescendantPath(path: string, root: string): boolean {
   return normalizedPath.startsWith(prefix);
 }
 
+/** Last path segment of a folder, or the whole path when it is a filesystem root. */
+export function treeFolderName(path: string): string {
+  const segments = path.split(/[\\/]/).filter(Boolean);
+  const isDriveRoot = segments.length === 1 && /^[a-z]:$/i.test(segments[0]);
+  return segments.length === 0 || isDriveRoot ? path : segments[segments.length - 1];
+}
+
 /** Picks the deepest known root containing the file, or the file's own folder when none does. */
 export function chooseTreeRoot(roots: string[], activePath: string | null): string | null {
   if (!activePath) return roots[0] ?? null;

@@ -10,8 +10,9 @@ import { useMarkWiselyStore, type MarkWiselyDocument } from "../../stores/markWi
 import { previewTabId } from "../../stores/previewTypes";
 import { usePreviewStore } from "../../stores/previewStore";
 import { DesktopAppWindow } from "./DesktopAppWindow";
-import { EditorWiselyTree } from "./EditorWiselyTree";
+import { EditorWiselyTree, type TreeRootRequest } from "./EditorWiselyTree";
 import { EditorWiselyWindow } from "./EditorWiselyWindow";
+import { MarkWiselyFilePicker } from "./MarkWiselyFilePicker";
 import { MarkWiselyWindow } from "./MarkWiselyWindow";
 import { NativePdfPreview } from "../preview/NativePdfPreview";
 import { OfvReadonlyPreview } from "../preview/OfvReadonlyPreview";
@@ -50,6 +51,8 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
   const [pendingEditorCloseId, setPendingEditorCloseId] = useState<string | null>(null);
   const [treeOpen, setTreeOpen] = useState(true);
   const [treeWidth, setTreeWidth] = useState(readStoredTreeWidth);
+  const [treeFolderPicker, setTreeFolderPicker] = useState<{ initialPath: string | null } | null>(null);
+  const [treeRootRequest, setTreeRootRequest] = useState<TreeRootRequest | null>(null);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
 
   const applyTreeWidth = (width: number) => {
@@ -225,7 +228,14 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
       )}
     >
       <div className="filewisely-workspace" data-testid="filewisely-workspace" ref={workspaceRef}>
-        {treeOpen ? <EditorWiselyTree target={target} activePath={activePath} onOpen={(path) => void openPath(path)} width={treeWidth} /> : null}
+        {treeOpen ? <EditorWiselyTree
+          target={target}
+          activePath={activePath}
+          onOpen={(path) => void openPath(path)}
+          width={treeWidth}
+          requestedRoot={treeRootRequest}
+          onChooseFolder={(currentRoot) => setTreeFolderPicker({ initialPath: currentRoot })}
+        /> : null}
         {treeOpen ? <div
           className="filewisely-tree-resizer"
           role="separator"
@@ -246,6 +256,20 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
           {view === "unsupported" ? <div className="filewisely-message" role="status">{t("fileWisely.unsupportedPreview")}</div> : null}
           {pendingEditorCloseId ? <div className="editorwisely-confirm" role="dialog" aria-modal="true"><p>{t("editor.unsavedClose")}</p><button type="button" onClick={() => setPendingEditorCloseId(null)}>{t("editor.cancel")}</button><button type="button" onClick={() => void resolveEditorClose(false)}>{t("editor.discard")}</button><button type="button" onClick={() => void resolveEditorClose(true)}>{t("editor.save")}</button></div> : null}
         </main>
+        {treeFolderPicker ? <div className="markwisely-open-backdrop" data-testid="filewisely-tree-folder-backdrop">
+          <MarkWiselyFilePicker
+            key={`tree-folder:${key}`}
+            target={target}
+            sessionId={target.kind === "ssh" ? target.sessionId : undefined}
+            mode="directory"
+            initialPath={treeFolderPicker.initialPath ?? undefined}
+            onCancel={() => setTreeFolderPicker(null)}
+            onSelect={(path) => {
+              setTreeFolderPicker(null);
+              setTreeRootRequest((current) => ({ path, nonce: (current?.nonce ?? 0) + 1 }));
+            }}
+          />
+        </div> : null}
       </div>
     </DesktopAppWindow>
   );
