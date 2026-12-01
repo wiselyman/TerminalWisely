@@ -1972,8 +1972,8 @@ pass(
     const end = markdown.indexOf("\n---", start);
     const homeSection = start >= 0 ? markdown.slice(start, end >= 0 ? end : undefined) : "";
     const dockApps = file === "README.md"
-      ? homeSection.includes("Terminal, AI Local, and FileWisely") && !/Desktop[^\n]*(Files, Processes, Browser)/.test(homeSection)
-      : homeSection.includes("Terminal、AI Local 和全能文件台") && !/桌面[^\n]*(文件、进程、浏览器)/.test(homeSection);
+      ? homeSection.includes("Terminal, AI Local, and Workbench") && !/Desktop[^\n]*(Files, Processes, Browser)/.test(homeSection)
+      : homeSection.includes("Terminal、AI Local 和工作台") && !/桌面[^\n]*(文件、进程、浏览器)/.test(homeSection);
     if (dockApps) pass(`docs.${file}.home-desktop-apps`, "Home Desktop app list matches the shipped UI");
     else fail(`docs.${file}.home-desktop-apps`, "Home Desktop app list must match shipped products");
   }
