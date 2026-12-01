@@ -509,6 +509,24 @@ function readStyles() {
     && zhTools["desktop.appFileWisely"] === "工作台";
   if (brandingMatches) pass("app.filewisely-brand", "Package, Tauri bundle, and welcome UI stay FileWisely; dock and window title say Workbench");
   else fail("app.filewisely-brand", "Product bundle name must stay FileWisely and the dock/window label must be Workbench / 工作台");
+
+  const buildScript = String(packageJson.scripts?.build ?? "");
+  if (buildScript.includes("--max-old-space-size=")) {
+    pass("build.node-heap", "frontend build raises Node heap for large icon JSON");
+  } else {
+    fail("build.node-heap", "package.json build must set --max-old-space-size for vite (fileTypeIconData.json OOM on macOS CI)");
+  }
+}
+
+// --- Playwright select-all must be cross-platform ---
+{
+  const e2eFiles = ["e2e/home-local-terminal-chat.spec.ts", "e2e/host-desktop.spec.ts"];
+  const bareMetaSelectAll = e2eFiles.some((rel) => /\bMeta\+A\b/.test(read(rel)));
+  if (bareMetaSelectAll) {
+    fail("e2e.select-all-controlormeta", "e2e must use ControlOrMeta+A (Meta+A fails on Linux/Windows CI)");
+  } else {
+    pass("e2e.select-all-controlormeta", "EditorWisely select-all uses ControlOrMeta+A");
+  }
 }
 
 // --- MarkWisely: local/remote Markdown workspace search ---

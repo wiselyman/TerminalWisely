@@ -242,7 +242,7 @@ test.describe("Host desktop mode", () => {
     await api.openEditorWiselyDocument("/home/e2e/guide.txt");
     await expect(page.getByTestId("editorwisely-editor")).toBeVisible();
     await page.getByTestId("editorwisely-editor").locator(".cm-content").click();
-    await page.keyboard.press("Meta+A");
+    await page.keyboard.press("ControlOrMeta+A");
     await page.keyboard.type("updated remote text");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect.poll(async () => (await api.getLastRemoteBytesWrite())?.path).toBe("/home/e2e/guide.txt");

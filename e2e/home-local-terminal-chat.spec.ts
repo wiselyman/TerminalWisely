@@ -685,7 +685,7 @@ test("EditorWisely keeps saved contents when the document is closed and reopened
   const editor = page.getByTestId("editorwisely-editor").locator(".cm-content");
   await expect(editor).toHaveText("before", { timeout: 3000 });
   await editor.click();
-  await page.keyboard.press("Meta+A");
+  await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("after save");
   await page.keyboard.press("ControlOrMeta+S");
   await expect(page.locator(".editorwisely-toolbar")).toContainText("Saved", { timeout: 3000 });
@@ -740,7 +740,7 @@ test("EditorWisely edits and saves a local UTF-8 file", async ({ page }) => {
   await api.openEditorWiselyDocument("/tmp/editor-local.js");
   await expect(page.getByTestId("editorwisely-editor")).toBeVisible();
   await page.getByTestId("editorwisely-editor").locator(".cm-content").click();
-  await page.keyboard.press("Meta+A");
+  await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("const value = 2;");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(async () => (await api.getLastLocalBytesWrite())?.path).toBe("/tmp/editor-local.js");
@@ -756,7 +756,7 @@ test("EditorWisely saves a writable local file from the keyboard shortcut", asyn
   await api.openEditorWiselyDocument("/tmp/editor-autosave.txt");
   const editor = page.getByTestId("editorwisely-editor").locator(".cm-content");
   await editor.click();
-  await page.keyboard.press("Meta+A");
+  await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("after");
   await page.waitForTimeout(1200);
   expect(await api.getLocalText("/tmp/editor-autosave.txt")).toBe("before\n");
@@ -787,7 +787,7 @@ test("EditorWisely keeps an autosave failure visible without retrying the same t
   api.failNextLocalWrite();
   const editor = page.getByTestId("editorwisely-editor").locator(".cm-content");
   await editor.click();
-  await page.keyboard.press("Meta+A");
+  await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("after");
   await page.getByRole("button", { name: "Save", exact: true }).click();
 
@@ -805,7 +805,7 @@ test("EditorWisely preserves a failed local edit and offers Save As", async ({ p
   await page.getByTestId("local-fs-tool").click();
   await api.openEditorWiselyDocument("/tmp/editor-readonly.txt");
   await page.getByTestId("editorwisely-editor").locator(".cm-content").click();
-  await page.keyboard.press("Meta+A");
+  await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("changed");
   api.failNextLocalWrite();
   await page.getByRole("button", { name: "Save", exact: true }).click();

@@ -55,6 +55,8 @@ jobs:
             cross_arch: true
 
     runs-on: ${{ matrix.os }}
+    env:
+      NODE_OPTIONS: --max-old-space-size=8192
 
     steps:
       - uses: actions/checkout@v4

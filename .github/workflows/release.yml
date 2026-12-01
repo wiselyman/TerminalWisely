@@ -49,6 +49,7 @@ jobs:
 
     runs-on: ${{ matrix.platform }}
     env:
+      NODE_OPTIONS: --max-old-space-size=8192
       APPIMAGE_EXTRACT_AND_RUN: ${{ matrix.linux_env && '1' || '' }}
       NO_STRIP: ${{ matrix.linux_env && 'true' || '' }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -203,6 +204,8 @@ jobs:
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+          # NSIS/tool downloads occasionally hit hash mismatch on flaky CDN fetches
+          retryAttempts: 2
 
   # After all platform builds: rewrite latest.json with deb/rpm custom targets.
   enrich_latest:
