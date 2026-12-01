@@ -248,7 +248,15 @@ export function MarkdownWysiwygEditor({
     el.addEventListener("paste", handleClipboardPaste, true);
     publishChangeRef.current = publishChange;
     const currentMarkdownValue = () => {
-      const value = vditorRef.current?.getValue() ?? textRef.current;
+      let value = textRef.current;
+      const editor = vditorRef.current;
+      if (editor) {
+        try {
+          value = editor.getValue();
+        } catch {
+          value = textRef.current;
+        }
+      }
       const currentProjection = projectionRef.current;
       if (!currentProjection.model || !currentProjection.projection) return value;
       try {

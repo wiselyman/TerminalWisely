@@ -21,6 +21,10 @@ describe("previewKindFromExtension", () => {
     expect(previewKindFromExtension("zip")).toBe("archive");
     expect(previewKindFromExtension("mp4")).toBe("video");
     expect(previewKindFromExtension("mp3")).toBe("audio");
+    expect(previewKindFromExtension("epub")).toBe("book");
+    expect(previewKindFromExtension("mobi")).toBe("book");
+    expect(previewKindFromExtension("azw")).toBe("book");
+    expect(previewKindFromExtension("azw3")).toBe("book");
   });
 
   it("does not guess unknown binaries as text", () => {
@@ -42,7 +46,7 @@ describe("canPreviewPath", () => {
 
 describe("isReadonlyBinaryPreviewKind", () => {
   it("marks OFV viewport kinds", () => {
-    for (const kind of ["image", "pdf", "office", "archive", "video", "audio"]) {
+    for (const kind of ["image", "pdf", "office", "archive", "video", "audio", "book"]) {
       expect(isReadonlyBinaryPreviewKind(kind)).toBe(true);
     }
     expect(isReadonlyBinaryPreviewKind("text")).toBe(false);

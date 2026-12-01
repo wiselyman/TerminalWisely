@@ -82,6 +82,19 @@ test.describe("Local FS panel", () => {
       .toHaveText("opened from local Files");
   });
 
+  test("double-clicking SSH Markdown opens it in FileWisely", async ({ page }) => {
+    const files = page.getByTestId("host-file-manager-panel");
+    const file = files.locator('[data-path="/home/e2e/guide.md"]');
+    await expect(file).toBeVisible();
+    await file.dblclick();
+
+    const workspace = page.getByTestId("editorwisely-window");
+    await expect(workspace).toBeVisible();
+    await expect(workspace).toHaveAttribute("data-maximized", "false");
+    await expect(workspace.locator(".vditor-ir")).toContainText("UNIQUE_WYSIWYG_MARKER_42", { timeout: 30_000 });
+    await expect(page.getByTestId("preview-markdown-layout")).toHaveCount(0);
+  });
+
   test("double-clicking SSH text opens it in a normal EditorWisely window", async ({ page }) => {
     const files = page.getByTestId("host-file-manager-panel");
     const file = files.locator('[data-path="/var/log/app.log"]');
@@ -111,7 +124,7 @@ test.describe("Local FS panel", () => {
     const activeFile = tree.getByTestId("editorwisely-tree-file").filter({ hasText: "vision_pipeline.cpp" });
     await expect(activeFile).toBeVisible();
     await expect(activeFile).toHaveClass(/is-active/);
-    await expect(activeFile.locator(".local-fs-entry-icon.is-code")).toBeVisible();
+    await expect(activeFile.locator("[data-file-icon='file-type-cpp']")).toBeVisible();
   });
 
   test("opens desktop + file manager float with file tree", async ({ page }) => {

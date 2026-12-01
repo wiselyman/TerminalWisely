@@ -1,19 +1,21 @@
 # Changelog
 
-## [0.1.4] - 2026-11-30
+## [0.1.4] - 2026-12-01
 
-Make FileWisely the only file workspace on Home and SSH Desktops. MarkWisely and EditorWisely are no longer separate Dock apps.
+Make FileWisely the only file workspace on Home and SSH Desktops, labeled Workbench / 工作台 on the Dock. MarkWisely and EditorWisely are no longer separate Dock apps.
 
-- Open Markdown, text, source, PDF, and image files in one window with shared document tabs
-- Keep a directory tree that shows full names, remembers its width, and follows the active file
+- Open Markdown, text, source, PDF, images, Word/Excel/PowerPoint, and EPUB in one window with shared title-bar tabs
+- Keep a directory tree with file-type icons that shows full names, remembers its width, and follows the active file; collapse the tree from the title bar without a leftover side strip
 - Keep Markdown writing, syntax-highlighted text editing, and preview status in English and Chinese
+- Improve Office/EPUB preview performance and reading chrome; use rounded corners on floating Desktop windows
 - Open any supported file from the welcome page; local files use Home, remote files use the connected SSH session
 
-让 FileWisely（全能文件台）成为 Home 与 SSH Desktop 上唯一的文件工作台。Dock 不再单独提供 MarkWisely 和 EditorWisely。
+让 FileWisely（全能文件台）成为 Home 与 SSH Desktop 上唯一的文件工作台，Dock 显示为工作台。Dock 不再单独提供 MarkWisely 和 EditorWisely。
 
-- 在同一个窗口里打开 Markdown、文本、源码、PDF 和图片，并共用文档标签
-- 目录树完整显示文件名，记住宽度，并跟随当前文件
+- 在同一个窗口里打开 Markdown、文本、源码、PDF、图片、Word/Excel/PowerPoint 与 EPUB，并共用标题栏文档标签
+- 目录树带文件类型图标，完整显示文件名，记住宽度，并跟随当前文件；从标题栏收起目录树，不留侧边空条
 - 保留 Markdown 写作、带语法高亮的文本编辑，以及中英文预览状态
+- 改进 Office/EPUB 预览性能与阅读界面；浮动 Desktop 窗口使用圆角
 - 欢迎页可打开任意支持的文件；本机文件使用 Home，远程文件沿用已连接的 SSH 会话
 
 ## [0.1.3] - 2026-11-24

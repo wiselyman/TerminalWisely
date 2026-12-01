@@ -1,13 +1,20 @@
-import { extensionOfPath, previewKindFromExtension } from "./fileType";
+import { recognizedEditorLanguage } from "./editorWiselyText";
+import { extensionOfPath, MAX_TEXT_PREVIEW_BYTES, previewKindFromExtension } from "./fileType";
 
 export type FileWiselyView = "editor" | "markdown" | "preview" | "unsupported";
 
 /** Selects the existing desktop content surface for a path without duplicating file-type rules. */
-export function fileWiselyViewForPath(path: string): FileWiselyView {
+export function fileWiselyViewForPath(path: string, sizeBytes?: number | null): FileWiselyView {
   const kind = previewKindFromExtension(extensionOfPath(path));
   if (kind === "markdown") return "markdown";
   if (kind === "text" || kind === "html" || kind === "csv") return "editor";
-  if (kind === "unsupported") return "unsupported";
+  if (kind === "unsupported") {
+    const recognized = recognizedEditorLanguage(path);
+    if (recognized === "markdown") return "markdown";
+    if (recognized) return "editor";
+    if (sizeBytes != null && sizeBytes <= MAX_TEXT_PREVIEW_BYTES) return "editor";
+    return "unsupported";
+  }
   return "preview";
 }
 

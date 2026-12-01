@@ -56,6 +56,12 @@
   min-height: 0;
 }
 
+.host-desktop-surface .desktop-app-float.is-maximized .preview-float-window {
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+}
+
 .desktop-app-window-head {
   position: relative;
   z-index: 10;
@@ -460,6 +466,7 @@
   left: 50%;
   bottom: 12px;
   z-index: 8;
+  flex: 0 0 0;
   margin: 0;
   transform: translate(-50%, calc(100% + 18px));
   opacity: 0;
@@ -3434,38 +3441,6 @@ body.local-fs-tree-moving .terminal-drop-overlay {
 
 .local-fs-entry-icon.is-folder {
   color: #e3b341;
-}
-
-.local-fs-entry-icon.is-file {
-  color: var(--tw-fg-muted);
-}
-
-.local-fs-entry-icon.is-image {
-  color: #56d4dd;
-}
-
-.local-fs-entry-icon.is-archive {
-  color: #d2a8ff;
-}
-
-.local-fs-entry-icon.is-shell {
-  color: #3fb950;
-}
-
-.local-fs-entry-icon.is-code {
-  color: var(--tw-accent);
-}
-
-.local-fs-entry-icon.is-config {
-  color: #d29922;
-}
-
-.local-fs-entry-icon.is-text {
-  color: var(--tw-fg-default);
-}
-
-.local-fs-entry-icon.is-log {
-  color: #f85149;
 }
 
 .local-fs-name {

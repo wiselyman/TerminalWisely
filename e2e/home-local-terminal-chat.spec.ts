@@ -104,12 +104,14 @@ test("Home MarkWisely stores clipboard images in a sibling images folder and kee
     element.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
   });
   await expect.poll(() => api.getLastLocalBytesWrite()).toMatchObject({ path: "/tmp/images/clipboard diagram.png" });
+  await page.keyboard.press("ControlOrMeta+S");
   await expect.poll(() => api.getLocalText("/tmp/clipboard-note.md")).toContain("![clipboard diagram.png](images/clipboard%20diagram.png)");
   await expect.poll(() => page.getByTestId("markwisely-panel").locator(".vditor-ir").innerText()).toContain("clipboard diagram.png");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.evaluate(() => navigator.clipboard.writeText("plain clipboard text"));
   await editor.click();
   await page.keyboard.press("ControlOrMeta+V");
+  await page.keyboard.press("ControlOrMeta+S");
   await expect.poll(() => api.getLocalText("/tmp/clipboard-note.md")).toContain("plain clipboard text");
 });
 
@@ -149,10 +151,13 @@ test("FileWisely keeps Markdown controls available with the active filename tab"
   const fileWindow = page.getByTestId("editorwisely-window");
   const activeFileTab = fileWindow.getByTestId("filewisely-document-tabs").getByRole("tab", { selected: true });
   await expect(activeFileTab).toContainText("header-controls.md");
-  await expect(fileWindow.getByTestId("desktop-app-window-title")).toHaveText("FileWisely");
+  await expect(fileWindow.getByTestId("desktop-app-window-title")).toHaveCount(0);
   const filenameBox = await activeFileTab.boundingBox();
   const chromeBox = await fileWindow.locator(".desktop-app-window-head").boundingBox();
-  expect(filenameBox && chromeBox ? Math.abs((filenameBox.y + filenameBox.height / 2) - (chromeBox.y + chromeBox.height / 2)) : Infinity).toBeLessThan(4);
+  const workspaceBox = await fileWindow.locator(".filewisely-workspace").boundingBox();
+  expect(filenameBox && chromeBox ? filenameBox.y : -1).toBeGreaterThanOrEqual(chromeBox?.y ?? 0);
+  expect(filenameBox && chromeBox ? filenameBox.y + filenameBox.height : Infinity).toBeLessThanOrEqual((chromeBox?.y ?? 0) + (chromeBox?.height ?? 0) + 1);
+  expect(filenameBox && workspaceBox ? Math.abs(filenameBox.y + filenameBox.height - workspaceBox.y) : Infinity).toBeLessThanOrEqual(2);
   await expect(panel.getByTestId("markwisely-statistics")).toContainText("words");
 
   await expect(menu).toBeVisible();
@@ -198,6 +203,7 @@ test("Home MarkWisely keeps mixed Markdown in WYSIWYG and preserves local compat
   await paragraph.getByText(/Editable paragraph\./).click();
   await page.keyboard.press("End");
   await page.keyboard.type(" Edited");
+  await page.keyboard.press("ControlOrMeta+S");
   await expect.poll(() => api.getLocalText("/tmp/compatibility.md")).toContain("Editable paragraph. Edited");
   const htmlNode = panel.locator('[data-testid="markwisely-compatibility-node"][data-compatibility-kind="raw-html"]').first();
   await htmlNode.click();
@@ -209,6 +215,7 @@ test("Home MarkWisely keeps mixed Markdown in WYSIWYG and preserves local compat
   await panel.locator('[data-testid="markwisely-compatibility-node"][data-compatibility-kind="raw-html"]').first().click();
   await panel.getByTestId("markwisely-compatibility-node-source").fill("<widget data-a='1'>\n  updated raw value\n</widget>\n");
   await panel.getByTestId("markwisely-compatibility-apply").click();
+  await page.keyboard.press("ControlOrMeta+S");
   await expect.poll(() => api.getLocalText("/tmp/compatibility.md")).toContain("updated raw value");
   const saved = await api.getLocalText("/tmp/compatibility.md");
   expect(saved).toContain("title: Keep exactly\n---\n\nEditable paragraph. Edited");
@@ -532,7 +539,7 @@ test("Home Desktop shows the FileWisely icon label", async ({ page }) => {
   await page.getByTestId("local-fs-tool").click();
 
   const label = page.getByTestId("desktop-icon-filewisely").locator(".host-desktop-icon-label");
-  await expect(label).toHaveText("FileWisely");
+  await expect(label).toHaveText("Workbench");
   await expect.poll(() => label.evaluate((element) => {
     const style = getComputedStyle(element);
     return style.whiteSpace === "normal" && element.scrollWidth <= element.clientWidth;
@@ -635,7 +642,7 @@ test("opening a local Markdown file through the OS path enters MarkWisely with t
 
   const fileWindow = page.getByTestId("editorwisely-window");
   const markWorkspace = page.getByTestId("markwisely-panel");
-  await expect(fileWindow).toHaveAttribute("data-maximized", "true");
+  await expect(fileWindow).toHaveAttribute("data-maximized", "false");
   await expect(markWorkspace).toBeVisible();
   await expect(markWorkspace.getByTestId("markwisely-editor-view")).toBeVisible();
   await expect(markWorkspace.getByTestId("markwisely-home")).toBeHidden();
@@ -680,6 +687,7 @@ test("EditorWisely keeps saved contents when the document is closed and reopened
   await editor.click();
   await page.keyboard.press("Meta+A");
   await page.keyboard.type("after save");
+  await page.keyboard.press("ControlOrMeta+S");
   await expect(page.locator(".editorwisely-toolbar")).toContainText("Saved", { timeout: 3000 });
   await expect.poll(() => api.getLocalText("/tmp/editor-persist.txt"))
     .toBe("after save");
@@ -718,6 +726,8 @@ test("EditorWisely applies syntax highlighting to shell, Go, and JavaScript file
     await api.openEditorWiselyDocument(path);
     await expect(editor.locator(".cm-content")).toContainText(text);
     await expect.poll(() => editor.locator(".cm-content span").count()).toBeGreaterThan(0);
+    if (path.endsWith(".sh")) await expect(page.getByTestId("editorwisely-run")).toBeVisible();
+    else await expect(page.getByTestId("editorwisely-run")).toHaveCount(0);
   }
 });
 
@@ -737,7 +747,7 @@ test("EditorWisely edits and saves a local UTF-8 file", async ({ page }) => {
   await expect(page.getByTestId("editorwisely-window")).toBeVisible();
 });
 
-test("EditorWisely automatically saves a writable local file after typing pauses", async ({ page }) => {
+test("EditorWisely saves a writable local file from the keyboard shortcut", async ({ page }) => {
   await gotoApp(page);
   const api = await twE2e(page);
   await api.openHome();
@@ -748,12 +758,23 @@ test("EditorWisely automatically saves a writable local file after typing pauses
   await editor.click();
   await page.keyboard.press("Meta+A");
   await page.keyboard.type("after");
-
+  await page.waitForTimeout(1200);
+  expect(await api.getLocalText("/tmp/editor-autosave.txt")).toBe("before\n");
+  await page.keyboard.press("ControlOrMeta+S");
   await expect.poll(async () => (await api.getLastLocalBytesWrite())?.path, { timeout: 3000 })
     .toBe("/tmp/editor-autosave.txt");
   await expect.poll(async () => (await api.getLastLocalBytesWrite())?.base64)
     .toBe("YWZ0ZXI=");
   await expect(page.locator(".editorwisely-toolbar")).toContainText("Saved");
+  await page.getByRole("button", { name: "Find and replace" }).click();
+  const findButton = page.locator(".cm-search button[name=next]");
+  await expect(findButton).toBeVisible();
+  const findChrome = await findButton.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { radius: style.borderRadius, backgroundImage: style.backgroundImage };
+  });
+  expect(findChrome.radius).toBe("7px");
+  expect(findChrome.backgroundImage).toBe("none");
 });
 
 test("EditorWisely keeps an autosave failure visible without retrying the same text", async ({ page }) => {
@@ -768,6 +789,7 @@ test("EditorWisely keeps an autosave failure visible without retrying the same t
   await editor.click();
   await page.keyboard.press("Meta+A");
   await page.keyboard.type("after");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
 
   await expect(page.getByRole("alert")).toContainText("Mock local write failed", { timeout: 3000 });
   await page.waitForTimeout(1200);
@@ -878,6 +900,7 @@ test("Home MarkWisely creates, saves, and reopens local Markdown", async ({ page
   await expect(editor).toBeVisible();
   await editor.click();
   await page.keyboard.type("# Local note");
+  await page.keyboard.press("ControlOrMeta+S");
   await expect(page.getByTestId("markwisely-save-status")).toContainText(/Saved|已保存/, { timeout: 10_000 });
   await expect(page.getByTestId("markwisely-save-status")).toBeHidden({ timeout: 3000 });
   await expect(page.getByTestId("markwisely-save")).toHaveCount(0);

@@ -385,7 +385,7 @@
   "desktop.appAiLocal": "AI Local",
   "desktop.appAiLinux": "AI Linux",
   "desktop.appMarkWisely": "MarkWisely",
-  "desktop.appFileWisely": "FileWisely",
+  "desktop.appFileWisely": "Workbench",
   "desktop.appEditorWisely": "EditorWisely",
   "editor.openWith": "Open with FileWisely",
   "editor.openTitle": "Open text file",
@@ -400,6 +400,7 @@
   "editor.empty": "Open a text file from Files to start editing",
   "editor.find": "Find and replace",
   "editor.save": "Save",
+  "editor.run": "Run",
   "editor.saveAs": "Save As…",
   "editor.loading": "Loading file…",
   "editor.saved": "Saved",
@@ -641,5 +642,8 @@
   "fileWisely.loadingPreview": "Loading preview…",
   "fileWisely.waitingPreview": "Waiting for preview data…",
   "fileWisely.unsupportedPreview": "This file type cannot be previewed.",
-  "fileWisely.closePreview": "Close {{name}}"
+  "fileWisely.closePreview": "Close {{name}}",
+  "fileWisely.bookPrevious": "Previous chapter",
+  "fileWisely.bookNext": "Next chapter",
+  "fileWisely.bookLocked": "This book is locked."
 }

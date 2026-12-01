@@ -1,0 +1,138 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const root = resolve(import.meta.dirname, "../..");
+
+function rule(css: string, selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
+  expect(match, selector).toBeTruthy();
+  return (match?.[1] ?? "").replace(/\s+/g, " ").trim();
+}
+
+describe("FileWisely Chrome document tabs", () => {
+  const tabCss = readFileSync(resolve(root, "src/components/desktop/EditorWiselyWindow.css"), "utf8");
+  const windowCss = readFileSync(resolve(root, "src/components/desktop/FileWiselyWindow.css"), "utf8");
+  const fileWindow = readFileSync(resolve(root, "src/components/desktop/FileWiselyWindow.tsx"), "utf8");
+  const editorWindow = readFileSync(resolve(root, "src/components/desktop/EditorWiselyWindow.tsx"), "utf8");
+
+  it("connects the active tab to the content pane instead of drawing a boxed button", () => {
+    const active = rule(tabCss, ".editorwisely-tab.active");
+    expect(active).toContain("background:var(--tw-bg)");
+    expect(active).toContain("border-radius:var(--tw-radius-md) var(--tw-radius-md) 0 0");
+    expect(active).not.toContain("border:1px");
+    expect(active).not.toContain("accent-muted");
+
+    const tab = rule(tabCss, ".editorwisely-tab");
+    expect(tab).toContain("background:transparent");
+    expect(tab).toContain("border-radius:var(--tw-radius-md) var(--tw-radius-md) 0 0");
+    expect(tab).toContain("min-width:48px");
+    expect(tab).not.toContain("background:var(--tw-surface-2)");
+
+    const strip = rule(tabCss, ".editorwisely-tabs");
+    expect(strip).toContain("align-items:flex-end");
+    expect(strip).toContain("align-self:flex-end");
+    expect(strip).toContain("overflow:hidden");
+    expect(strip).toContain("height:30px");
+    expect(strip).toContain("background:transparent");
+    expect(strip).not.toContain("height:36px");
+    expect(strip).not.toContain("flex:0 0 auto");
+    expect(strip).not.toContain("width:100%");
+
+    const shoulder = rule(tabCss, ".editorwisely-tab.active::before");
+    expect(shoulder).toContain("var(--tw-bg)");
+    expect(rule(tabCss, ".editorwisely-tab.active::after")).toContain("var(--tw-bg)");
+
+    const close = rule(tabCss, ".editorwisely-tab > button:last-child");
+    expect(close).toContain("color:transparent");
+    expect(close).toContain("flex:0 0 auto");
+    expect(tabCss).not.toContain("display:none");
+    expect(tabCss.replace(/\s+/g, "")).toContain(
+      ".editorwisely-tab.active>button:last-child,.editorwisely-tab:hover>button:last-child,.editorwisely-tab>button:last-child:focus-visible{color:inherit;}",
+    );
+  });
+
+  it("keeps both document tab strips in the title-bar band", () => {
+    expect(fileWindow).toContain("headerStart={treeToggle}");
+    expect(fileWindow).toContain("leading={null}");
+    expect(fileWindow).not.toMatch(/\bshowWindowTitle\b/);
+    expect(fileWindow).toContain('headerLeadingActions={fileTabs.length ? <div className="editorwisely-tabs filewisely-document-tabs"');
+    expect(fileWindow).toContain("filewisely-tree-toggle");
+    expect(fileWindow).not.toContain("headerLeading={treeToggle}");
+    expect(fileWindow).not.toContain(": treeToggle}");
+    expect(editorWindow).toContain('headerLeadingActions={showTabs ? <div className="editorwisely-tabs"');
+    const desktopWindow = readFileSync(resolve(root, "src/components/desktop/DesktopAppWindow.tsx"), "utf8");
+    expect(desktopWindow).toContain("leading !== undefined");
+    expect(desktopWindow).toContain("maximized && showWindowTitle");
+    expect(desktopWindow.indexOf("{headerStart}")).toBeLessThan(desktopWindow.indexOf("desktop-app-window-title"));
+    expect(fileWindow).toContain("title={name}");
+    expect(editorWindow).toContain("title={name}");
+    expect(windowCss).not.toContain(".filewisely-window:has(> .filewisely-document-tabs)");
+    expect(windowCss).not.toContain(".filewisely-workspace > .filewisely-tree-toggle");
+
+    expect(rule(windowCss, ".desktop-app-window-head:has(.filewisely-document-tabs)").replace(/\s+/g, "")).toContain("border-bottom:0");
+    const spacer = rule(windowCss, ".desktop-app-window-head.is-compact:has(.filewisely-document-tabs) .desktop-app-window-title-wrap.is-spacer");
+    expect(spacer.replace(/\s+/g, "")).toContain("flex:000");
+    expect(spacer).toContain("width: 0");
+
+    const filesCss = readFileSync(resolve(root, "src/styles/files.css"), "utf8").replace(/\s+/g, "");
+    expect(filesCss).toContain(
+      ".desktop-app-window-head.has-visible-title,.desktop-app-window-head.preview-panel-head:has(.filewisely-document-tabs){min-height:36px;height:36px;",
+    );
+  });
+});
+
+describe("FileWisely preview status chrome", () => {
+  const windowCss = readFileSync(resolve(root, "src/components/desktop/FileWiselyWindow.css"), "utf8");
+  const fileWindow = readFileSync(resolve(root, "src/components/desktop/FileWiselyWindow.tsx"), "utf8");
+  const previewSource = readFileSync(resolve(root, "src/components/desktop/FileWiselyDocumentPreview.tsx"), "utf8");
+  const kindleSource = readFileSync(resolve(root, "src/components/preview/KindleBookPreview.tsx"), "utf8");
+
+  it("uses the existing empty-state instead of a centered sentence", () => {
+    expect(fileWindow).toContain('className="empty-state filewisely-message"');
+    expect(previewSource).toContain('className="empty-state"');
+    expect(kindleSource).toContain('className="empty-state"');
+    expect(previewSource).toContain("fileWisely.waitingPreview");
+    expect(fileWindow).toContain("fileWisely.unsupportedPreview");
+
+    const message = rule(windowCss, ".filewisely-content > .filewisely-message");
+    expect(message).toContain("align-self: flex-start");
+    expect(message).not.toContain("place-items: center");
+    expect(message).not.toContain("text-align: center");
+    expect(message).not.toContain("justify-content: center");
+
+    const status = rule(windowCss, ".filewisely-content .empty-state:not(.filewisely-message)");
+    expect(status).toContain("place-items: center");
+    expect(status).toContain("flex: 1 1 auto");
+    expect(status).toMatch(/padding:\s*24px 16px/);
+    expect(status).toContain("text-align: center");
+  });
+});
+
+describe("maximized desktop fill", () => {
+  const desktopCss = readFileSync(resolve(root, "src/styles/desktop.css"), "utf8");
+
+  it("drops dock margin so a maximized window can reach the stage bottom", () => {
+    const dock = rule(desktopCss, ".host-desktop-stage.has-maximized-app .host-desktop-dock");
+    expect(dock).toContain("position: absolute");
+    expect(dock).toMatch(/margin:\s*0/);
+  });
+});
+
+describe("desktop floating window radius", () => {
+  const desktopCss = readFileSync(resolve(root, "src/styles/desktop.css"), "utf8");
+  const filesCss = readFileSync(resolve(root, "src/styles/files.css"), "utf8");
+
+  it("keeps floating host windows rounded and only squares maximized ones", () => {
+    const floatBase = rule(filesCss, ".preview-float-window");
+    expect(floatBase).toMatch(/border-radius:\s*(12px|var\(--tw-radius-lg\))/);
+
+    expect(desktopCss).toMatch(
+      /\.host-desktop-surface\s+\.desktop-app-float\s+\.preview-float-window\s*,\s*\.host-desktop-surface\s+\.desktop-app-float\.is-maximized\s+\.preview-float-window\s*\{\s*width:\s*100%;\s*height:\s*100%;\s*max-width:\s*none;\s*max-height:\s*none;\s*min-width:\s*0;\s*min-height:\s*0;\s*\}/,
+    );
+    expect(desktopCss).toMatch(
+      /\.host-desktop-surface\s+\.desktop-app-float\.is-maximized\s+\.preview-float-window\s*\{\s*border:\s*0;\s*box-shadow:\s*none;\s*border-radius:\s*0;\s*\}/,
+    );
+  });
+});

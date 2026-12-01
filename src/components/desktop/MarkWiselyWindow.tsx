@@ -163,12 +163,6 @@ export function MarkWiselyWindow({ target, sessionId, hostKey, sessionTitle, emb
   }, [flushId, saveDocument, setEditorValue, targetKey]);
 
   useEffect(() => {
-    if (view !== "edit" || !dirty) return;
-    const timer = window.setTimeout(() => void save(), 700);
-    return () => window.clearTimeout(timer);
-  }, [dirty, document?.text, save, view]);
-
-  useEffect(() => {
     let cancelled = false;
     setFolderReady(false);
     setParentDir("");
@@ -387,8 +381,8 @@ export function MarkWiselyWindow({ target, sessionId, hostKey, sessionTitle, emb
         void openMarkdownPicker("file");
       }
     };
-    window.addEventListener("keydown", onEditorShortcut);
-    return () => window.removeEventListener("keydown", onEditorShortcut);
+    window.addEventListener("keydown", onEditorShortcut, true);
+    return () => window.removeEventListener("keydown", onEditorShortcut, true);
   }, [view, save, document?.documentId, dirty]);
 
   const beginSaveAs = () => {

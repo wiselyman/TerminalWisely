@@ -14,11 +14,10 @@ import { uploadLocalPathsToSession } from "../lib/sessionUpload";
 import type { FindFileEntry, LocalFsEntry, PathSizeResult, ProcessEntry } from "../types";
 import { useFindStore } from "../stores/findStore";
 import { useLocalFsStore } from "../stores/localFsStore";
+import { requestFileWiselyOpen } from "../lib/fileWiselyOpen";
 import { useDesktopStore } from "../stores/desktopStore";
-import { useEditorWiselyStore } from "../stores/editorWiselyStore";
 import { useTaskManagerStore } from "../stores/taskManagerStore";
 import { useSessionStore } from "../stores/sessionStore";
-import { usePreviewStore } from "../stores/previewStore";
 import { useToastStore } from "../stores/toastStore";
 import { clampWorkspacePanelWidth } from "../lib/workspacePanelWidth";
 import { LocalFsContextMenu, type LocalFsContextMenuProps } from "./LocalFsContextMenu";
@@ -91,8 +90,6 @@ export function LocalFsPanel({
   const panelRef = useWorkspacePanelEnter<HTMLElement>();
   const isEmbedded = presentation === "embedded";
   const pushToast = useToastStore((s) => s.pushToast);
-  const openPreview = usePreviewStore((s) => s.openPreview);
-  const openEditorWisely = useEditorWiselyStore((s) => s.open);
   const launchDesktopApp = useDesktopStore((s) => s.launchApp);
   const desktopTarget = useDesktopStore((s) => s.target);
   const openSendTo = useSessionStore((s) => s.openSendTo);
@@ -244,17 +241,7 @@ export function LocalFsPanel({
   );
 
   const handleOpenFile = (entry: LocalFsEntry) => {
-    if (!/\.(?:md|markdown)$/i.test(entry.path)) {
-      const target = desktopTarget ?? { kind: "ssh" as const, sessionId };
-      void openEditorWisely(target, entry.path);
-      launchDesktopApp("filewisely");
-      return;
-    }
-    void openPreview(sessionId, entry.path, undefined, entry.size_bytes).catch(
-      (err) => {
-        pushToast(formatAppError(err), false);
-      },
-    );
+    requestFileWiselyOpen(entry.path);
   };
 
   const handleDownload = async (entry: LocalFsEntry) => {
@@ -587,7 +574,7 @@ export function LocalFsPanel({
           : undefined,
       onOpenEditor:
         pathKind === "file" && desktopTarget
-          ? () => { void openEditorWisely(desktopTarget, entry.path); launchDesktopApp("filewisely"); }
+          ? () => { requestFileWiselyOpen(entry.path); }
           : undefined,
       onRunInTerminal:
         pathKind === "file" && isRunnableScriptPath(entry.path, entry.permissions, shebang, "unix")
@@ -770,11 +757,7 @@ export function LocalFsPanel({
       setActiveTab("files");
       return;
     }
-    void openPreview(sessionId, entry.path, undefined, entry.size_bytes).catch(
-      (err) => {
-        pushToast(formatAppError(err), false);
-      },
-    );
+    requestFileWiselyOpen(entry.path);
   };
 
   const taskProcesses = useMemo(

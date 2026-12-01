@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeFileWiselyTabs, nextActivePathAfterClose, storePathToFollow } from "./fileWiselyTabs";
+import { fileTabsChosenByMenu, mergeFileWiselyTabs, nextActivePathAfterClose, storePathToFollow } from "./fileWiselyTabs";
 
 const editor = [
   { id: "e1", path: "/notes/a.txt", dirty: false },
@@ -49,6 +49,22 @@ describe("nextActivePathAfterClose", () => {
 
   it("returns null when the closed tab was the only one", () => {
     expect(nextActivePathAfterClose([tabs[0]], { kind: "editor", id: "e1" }, active)).toBeNull();
+  });
+});
+
+describe("fileTabsChosenByMenu", () => {
+  const tabs = mergeFileWiselyTabs(editor, markdown, preview);
+
+  it("closes the tabs on one side or every tab", () => {
+    expect(fileTabsChosenByMenu(tabs, 2, "left").closing.map((tab) => tab.id)).toEqual(["e1", "e2"]);
+    expect(fileTabsChosenByMenu(tabs, 2, "left").active?.id).toBe("m1");
+    expect(fileTabsChosenByMenu(tabs, 2, "right").closing.map((tab) => tab.id)).toEqual(["m2", "p1", "p2"]);
+    expect(fileTabsChosenByMenu(tabs, 2, "right").active?.id).toBe("m1");
+    expect(fileTabsChosenByMenu(tabs, 2, "others").closing.map((tab) => tab.id)).toEqual(["e1", "e2", "m2", "p1", "p2"]);
+    expect(fileTabsChosenByMenu(tabs, 2, "all").closing).toHaveLength(tabs.length);
+    expect(fileTabsChosenByMenu(tabs, 2, "all").active).toBeNull();
+    expect(fileTabsChosenByMenu(tabs, 0, "left").closing).toEqual([]);
+    expect(fileTabsChosenByMenu(tabs, tabs.length - 1, "right").closing).toEqual([]);
   });
 });
 

@@ -12,5 +12,11 @@ export function unregisterPreviewEditorFlush(tabId: string): void {
 }
 
 export function flushPreviewEditor(tabId: string): string | null {
-  return flushByTabId.get(tabId)?.() ?? null;
+  const flush = flushByTabId.get(tabId);
+  if (!flush) return null;
+  try {
+    return flush();
+  } catch {
+    return null;
+  }
 }

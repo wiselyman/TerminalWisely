@@ -11,6 +11,35 @@ type FileTabInput = { id: string; path: string; dirty: boolean };
 
 export type FileWiselyStoreView = "welcome" | "editor" | "markdown" | "preview" | "unsupported";
 
+export type FileTabMenuAction = "close" | "others" | "left" | "right" | "all";
+
+/** Tabs a context-menu action closes, and the tab that should stay visible. */
+export function fileTabsChosenByMenu(
+  tabs: readonly FileWiselyTab[],
+  index: number,
+  action: FileTabMenuAction,
+): { closing: FileWiselyTab[]; active: FileWiselyTab | null } {
+  if (index < 0 || index >= tabs.length) return { closing: [], active: tabs[0] ?? null };
+  const closing = action === "close"
+    ? [tabs[index]]
+    : action === "others"
+      ? tabs.filter((_, item) => item !== index)
+      : action === "left"
+        ? tabs.slice(0, index)
+        : action === "right"
+          ? tabs.slice(index + 1)
+          : [...tabs];
+  if (action === "others" || action === "left" || action === "right") {
+    return { closing: [...closing], active: tabs[index] };
+  }
+  if (action === "all") return { closing: [...closing], active: null };
+  const closingKeys = new Set(closing.map((tab) => `${tab.kind}:${tab.id}`));
+  const next = tabs[index + 1];
+  if (next && !closingKeys.has(`${next.kind}:${next.id}`)) return { closing: [...closing], active: next };
+  const previous = [...tabs.slice(0, index)].reverse().find((tab) => !closingKeys.has(`${tab.kind}:${tab.id}`));
+  return { closing: [...closing], active: previous ?? null };
+}
+
 const fallbackOrder: Record<FileWiselyTabKind, FileWiselyTabKind[]> = {
   editor: ["editor", "markdown", "preview"],
   markdown: ["markdown", "editor", "preview"],

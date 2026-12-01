@@ -5,6 +5,7 @@ import { FileViewer } from "@open-file-viewer/react";
 import {
   archivePlugin,
   audioPlugin,
+  epubPlugin,
   imagePlugin,
   officePlugin,
   pdfPlugin,
@@ -38,6 +39,7 @@ function buildOfvPlugins() {
       useFetchData: true,
     }),
     officePlugin(),
+    epubPlugin(),
     archivePlugin(),
     videoPlugin(),
     audioPlugin(),
@@ -47,18 +49,21 @@ function buildOfvPlugins() {
 interface OfvReadonlyPreviewProps {
   path: string;
   fileName: string;
+  bytes?: ArrayBuffer;
 }
 
-export function OfvReadonlyPreview({ path, fileName }: OfvReadonlyPreviewProps) {
+export function OfvReadonlyPreview({ path, fileName, bytes }: OfvReadonlyPreviewProps) {
   const { t } = useTranslation("preview");
   const [src, setSrc] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [theme, setTheme] = useState<AppTheme>(() => getAppTheme());
   const plugins = useMemo(() => buildOfvPlugins(), []);
+  const file = bytes ?? src;
 
   useEffect(() => subscribeAppTheme(setTheme), []);
 
   useEffect(() => {
+    if (bytes) return undefined;
     let disposed = false;
     setSrc(null);
     setError(null);
@@ -73,7 +78,7 @@ export function OfvReadonlyPreview({ path, fileName }: OfvReadonlyPreviewProps) 
     return () => {
       disposed = true;
     };
-  }, [path]);
+  }, [bytes, path]);
 
   const toolbar = useMemo(
     () => ({
@@ -91,14 +96,14 @@ export function OfvReadonlyPreview({ path, fileName }: OfvReadonlyPreviewProps) 
     return <div className="preview-empty">{error}</div>;
   }
 
-  if (!src) {
+  if (!file) {
     return <div className="preview-empty">{t("loadingPreview")}</div>;
   }
 
   return (
     <div className="preview-ofv-wrap" data-testid="preview-ofv">
       <FileViewer
-        file={src}
+        file={file}
         fileName={fileName}
         width="100%"
         height="100%"

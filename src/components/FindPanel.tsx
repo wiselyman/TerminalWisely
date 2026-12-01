@@ -2,8 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { FindFileEntry } from "../types";
+import { requestFileWiselyOpen } from "../lib/fileWiselyOpen";
 import { useFindStore } from "../stores/findStore";
-import { usePreviewStore } from "../stores/previewStore";
 import { PathInput } from "./PathInput";
 import { WorkspacePanelBackdrop } from "./WorkspacePanelBackdrop";
 import { WorkspacePanelHeadActions } from "./WorkspacePanelHeadActions";
@@ -30,7 +30,6 @@ export function FindPanel({ sessionId, sessionTitle }: FindPanelProps) {
   const { t } = useTranslation("tools");
   const nameInputRef = useRef<HTMLInputElement>(null);
   const panelRef = useWorkspacePanelEnter<HTMLElement>();
-  const openPreview = usePreviewStore((s) => s.openPreview);
   const {
     width,
     setWidth,
@@ -71,7 +70,7 @@ export function FindPanel({ sessionId, sessionTitle }: FindPanelProps) {
       });
       return;
     }
-    void openPreview(sessionId, entry.path, undefined, entry.size_bytes);
+    requestFileWiselyOpen(entry.path);
   };
 
   const startResize = (event: ReactMouseEvent) => {

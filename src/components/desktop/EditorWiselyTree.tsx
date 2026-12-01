@@ -261,13 +261,25 @@ export function EditorWiselyTree({ target, activePath, onOpen, width, requestedR
     else if (rowBox.bottom > listBox.top + list.clientHeight) list.scrollTop += rowBox.bottom - (listBox.top + list.clientHeight);
   });
 
+  const revealDirectory = useCallback(async function reveal(path: string, seen?: Set<string>) {
+    const visited = seen ?? new Set<string>();
+    if (visited.has(path)) return;
+    visited.add(path);
+    const entries = await loadChildren(path);
+    if (!entries) return;
+    const open = new Set(expandedRef.current);
+    await Promise.all(entries
+      .filter((entry) => entry.kind === "directory" && open.has(entry.path))
+      .map((entry) => reveal(entry.path, visited)));
+  }, [loadChildren]);
+
   const toggleDirectory = (entry: LocalFsEntry) => {
     if (expanded.includes(entry.path)) {
       setExpanded((current) => current.filter((path) => path !== entry.path));
       return;
     }
-    setExpanded((current) => [...current, entry.path]);
-    if (!entriesByPathRef.current[entry.path]) void loadChildren(entry.path);
+    setExpanded((current) => current.includes(entry.path) ? current : [...current, entry.path]);
+    void revealDirectory(entry.path);
   };
 
   const renderDirectoryState = (path: string, depth: number) => {

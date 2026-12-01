@@ -46,7 +46,7 @@ test.describe("Host desktop mode", () => {
     await page.getByTestId("markwisely-file-name").fill("unified-note.md");
     await page.getByTestId("markwisely-create-submit").click();
     await expect(page.getByTestId("markwisely-editor-view")).toBeVisible();
-    await expect(page.getByTestId("desktop-app-window-title")).toHaveText("FileWisely");
+    await expect(page.getByTestId("editorwisely-window").getByTestId("desktop-app-window-title")).toHaveCount(0);
   });
 
   test("FileWisely opens one unified workspace from the desktop file editor icon", async ({ page }) => {
@@ -58,7 +58,7 @@ test.describe("Host desktop mode", () => {
     await page.getByTestId("desktop-icon-filewisely").click();
 
     await expect(page.locator(".filewisely-window")).toBeVisible();
-    await expect(page.getByTestId("desktop-app-window-title")).toHaveText("FileWisely");
+    await expect(page.getByTestId("editorwisely-window").getByTestId("desktop-app-window-title")).toHaveCount(0);
     await expect(page.getByTestId("editorwisely-tree")).toBeVisible();
     await expect(page.getByTestId("markwisely-window")).toHaveCount(0);
 
@@ -114,6 +114,7 @@ test.describe("Host desktop mode", () => {
     await expect(page.getByTestId("editorwisely-tree")).toBeVisible();
     await page.getByTestId("editorwisely-tree-file").filter({ hasText: "photo.png" }).click();
     await expect(page.getByTestId("filewisely-image-preview")).toBeVisible();
+    await expect(page.locator(".preview-dock")).toHaveCount(0);
     await expect(page.getByTestId("editorwisely-tree")).toBeVisible();
     await page.getByTestId("editorwisely-tree-file").filter({ hasText: "broken.pdf" }).click();
     await expect(page.getByRole("alert")).toContainText("Mock preview load failed");
@@ -143,6 +144,50 @@ test.describe("Host desktop mode", () => {
     await expect(tabs.getByRole("tab", { name: "manual.pdf" })).toHaveCount(0);
     await expect(tabs.getByRole("tab", { name: "guide.txt" })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByTestId("editorwisely-editor")).toBeVisible();
+  });
+
+  test("FileWisely preview on one SSH desktop stays off the other desktop", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openSshTab();
+    await api.seedRemotePath("/home/e2e/bundle.zip");
+    await api.seedRemotePath("/home/e2e/package.deb");
+    await page.getByTestId("local-fs-tool").click();
+    await page.getByTestId("dock-app-filewisely").click();
+    await expect(page.getByTestId("filewisely-welcome")).toBeVisible();
+
+    await api.openSecondSshTab();
+    await page.getByTestId("local-fs-tool").click();
+    await page.getByTestId("dock-app-filewisely").click();
+    await expect(page.getByTestId("filewisely-welcome")).toBeVisible();
+
+    await api.setActiveTab("e2e-ssh-session-1");
+    await expect(page.getByTestId("filewisely-workspace")).toBeVisible();
+    await page.getByTestId("editorwisely-tree-file").filter({ hasText: "bundle.zip" }).click();
+    const zipRow = page.getByTestId("editorwisely-tree-file").filter({ hasText: "bundle.zip" });
+    await expect(zipRow).toHaveClass(/is-active/);
+    await expect(page.locator(".filewisely-content")).toHaveAttribute("data-file-kind", "preview");
+    await expect(page.getByText("Waiting for preview data…")).toHaveCount(0);
+    await expect(page.getByText("This file type cannot be previewed.")).toHaveCount(0);
+
+    await api.setActiveTab("e2e-ssh-session-2");
+    await expect(page.getByTestId("filewisely-welcome")).toBeVisible();
+    await expect(page.getByTestId("editorwisely-tree-file").filter({ hasText: "bundle.zip" })).not.toHaveClass(/is-active/);
+    await expect(page.getByText("Waiting for preview data…")).toHaveCount(0);
+    await expect(page.getByText("This file type cannot be previewed.")).toHaveCount(0);
+    await expect(page.locator(".filewisely-content")).not.toHaveAttribute("data-file-kind", "preview");
+
+    await api.setActiveTab("e2e-ssh-session-1");
+    await expect(zipRow).toHaveClass(/is-active/);
+    await expect(page.locator(".filewisely-content")).toHaveAttribute("data-file-kind", "preview");
+    await expect(page.getByText("Waiting for preview data…")).toHaveCount(0);
+
+    await page.getByTestId("editorwisely-tree-file").filter({ hasText: "package.deb" }).click();
+    await expect(page.getByText("This file type cannot be previewed.")).toBeVisible();
+    await api.setActiveTab("e2e-ssh-session-2");
+    await expect(page.getByTestId("filewisely-welcome")).toBeVisible();
+    await expect(page.getByText("This file type cannot be previewed.")).toHaveCount(0);
+    await expect(page.getByText("Waiting for preview data…")).toHaveCount(0);
   });
 
   test("FileWisely keeps an image preview and its tab beside an open text file", async ({ page }) => {
@@ -343,12 +388,16 @@ test.describe("Host desktop mode", () => {
     expect(await panel.getByTestId("markwisely-save").count()).toBe(0);
     const floatingFilenameBox = await activeUnifiedTab.boundingBox();
     const floatingChromeBox = await fileWindow.locator(".desktop-app-window-head").boundingBox();
-    expect(floatingFilenameBox && floatingChromeBox ? Math.abs((floatingFilenameBox.y + floatingFilenameBox.height / 2) - (floatingChromeBox.y + floatingChromeBox.height / 2)) : Infinity).toBeLessThan(4);
+    const floatingWorkspaceBox = await fileWindow.locator(".filewisely-workspace").boundingBox();
+    expect(floatingFilenameBox && floatingChromeBox ? floatingFilenameBox.y : -1).toBeGreaterThanOrEqual(floatingChromeBox?.y ?? 0);
+    expect(floatingFilenameBox && floatingChromeBox ? floatingFilenameBox.y + floatingFilenameBox.height : Infinity).toBeLessThanOrEqual((floatingChromeBox?.y ?? 0) + (floatingChromeBox?.height ?? 0) + 1);
+    expect(floatingFilenameBox && floatingWorkspaceBox ? Math.abs(floatingFilenameBox.y + floatingFilenameBox.height - floatingWorkspaceBox.y) : Infinity).toBeLessThanOrEqual(2);
 
     const editor = panel.locator('.vditor-ir [contenteditable="true"]').first();
     await editor.click();
     await page.keyboard.press("ControlOrMeta+A");
     await page.keyboard.type("Saved from MarkWisely");
+    await page.keyboard.press("ControlOrMeta+S");
     const saveStatus = panel.getByTestId("markwisely-save-status");
     await expect(saveStatus).toContainText(/Saved|已保存/, { timeout: 10_000 });
     const statistics = panel.getByTestId("markwisely-statistics");
@@ -416,6 +465,7 @@ test.describe("Host desktop mode", () => {
     await expect(appChrome.locator(".desktop-app-window-head")).toHaveAttribute("data-tauri-drag-region", "");
     const maximizedTab = appChrome.getByTestId("filewisely-document-tabs").getByRole("tab", { selected: true });
     await expect(maximizedTab).toContainText("draft.md");
+    await expect(maximizedTab).toBeVisible();
     await appChrome.getByTestId("editorwisely-maximize").click();
     await expect(page.getByTestId("editorwisely-window")).toHaveAttribute("data-maximized", "false");
     await expect.poll(async () => {
@@ -475,6 +525,7 @@ test.describe("Host desktop mode", () => {
       element.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
     });
     await expect.poll(() => api.getLastRemoteBytesWrite()).toMatchObject({ path: "/home/e2e/images/remote diagram.png" });
+    await page.keyboard.press("ControlOrMeta+S");
     await expect.poll(async () => (await api.getLastPreviewSave())?.content ?? "").toContain("![remote diagram.png](images/remote%20diagram.png)");
   });
 
@@ -540,18 +591,31 @@ test.describe("Host desktop mode", () => {
       if (!header) return false;
       const tabRect = element.getBoundingClientRect();
       const headerRect = header.getBoundingClientRect();
-      return Math.abs((tabRect.top + tabRect.bottom) / 2 - (headerRect.top + headerRect.bottom) / 2) < 2;
+      const workspace = element.closest(".desktop-app-window")?.querySelector<HTMLElement>(".filewisely-workspace");
+      const active = element.querySelector<HTMLElement>(".editorwisely-tab.active");
+      const activeBox = active?.getBoundingClientRect();
+      const workspaceBox = workspace?.getBoundingClientRect();
+      const inside = tabRect.top >= headerRect.top - 1 && tabRect.bottom <= headerRect.bottom + 1;
+      const meets = !!activeBox && !!workspaceBox && Math.abs(activeBox.bottom - workspaceBox.top) <= 2;
+      return inside && meets;
     })).toBe(true);
     const wideHeaderLayout = await tabStrip.evaluate((element) => {
       const header = element.closest<HTMLElement>(".desktop-app-window-head");
       const actions = header?.querySelector<HTMLElement>(".desktop-app-window-actions");
-      const tabsBox = element.getBoundingClientRect();
+      const workspace = element.closest(".desktop-app-window")?.querySelector<HTMLElement>(".filewisely-workspace");
+      const active = element.querySelector<HTMLElement>(".editorwisely-tab.active");
+      const strip = element.getBoundingClientRect();
+      const headerBox = header?.getBoundingClientRect();
       const actionsBox = actions?.getBoundingClientRect();
+      const workspaceBox = workspace?.getBoundingClientRect();
+      const activeBox = active?.getBoundingClientRect();
       return {
-        tabsBeforeActions: !!actionsBox && tabsBox.right <= actionsBox.left + 1,
+        inTitleBand: !!headerBox && strip.top >= headerBox.top - 1 && strip.bottom <= headerBox.bottom + 1,
+        tabsBeforeActions: !!actionsBox && strip.right <= actionsBox.left + 1,
+        activeMeetsContent: !!activeBox && !!workspaceBox && Math.abs(activeBox.bottom - workspaceBox.top) <= 2,
       };
     });
-    expect(wideHeaderLayout).toEqual({ tabsBeforeActions: true });
+    expect(wideHeaderLayout).toEqual({ inTitleBand: true, tabsBeforeActions: true, activeMeetsContent: true });
     await expect(tabs.filter({ hasText: "guide.md" })).toHaveAttribute("aria-selected", "true");
     await tabs.filter({ hasText: "first.md" }).click();
     await expect(tabs.filter({ hasText: "first.md" })).toHaveAttribute("aria-selected", "true");
@@ -572,15 +636,20 @@ test.describe("Host desktop mode", () => {
     const narrowHeaderLayout = await tabStrip.evaluate((element) => {
       const header = element.closest<HTMLElement>(".desktop-app-window-head");
       const actions = header?.querySelector<HTMLElement>(".desktop-app-window-actions");
-      const tabsBox = element.getBoundingClientRect();
+      const workspace = element.closest(".desktop-app-window")?.querySelector<HTMLElement>(".filewisely-workspace");
+      const active = element.querySelector<HTMLElement>(".editorwisely-tab.active");
+      const strip = element.getBoundingClientRect();
       const headerBox = header?.getBoundingClientRect();
       const actionsBox = actions?.getBoundingClientRect();
+      const workspaceBox = workspace?.getBoundingClientRect();
+      const activeBox = active?.getBoundingClientRect();
       return {
-        tabsInsideHeader: !!headerBox && tabsBox.left >= headerBox.left && tabsBox.right <= headerBox.right,
-        tabsBeforeActions: !!actionsBox && tabsBox.right <= actionsBox.left + 1,
+        inTitleBand: !!headerBox && strip.top >= headerBox.top - 1 && strip.bottom <= headerBox.bottom + 1,
+        tabsBeforeActions: !!actionsBox && strip.right <= actionsBox.left + 1,
+        activeMeetsContent: !!activeBox && !!workspaceBox && Math.abs(activeBox.bottom - workspaceBox.top) <= 2,
       };
     });
-    expect(narrowHeaderLayout).toEqual({ tabsInsideHeader: true, tabsBeforeActions: true });
+    expect(narrowHeaderLayout).toEqual({ inTitleBand: true, tabsBeforeActions: true, activeMeetsContent: true });
     await expect(tabs.filter({ hasText: "first.md" })).toBeVisible();
     await tabStrip.getByRole("button", { name: "Close guide.md" }).click();
     await expect(panel).toBeVisible();
@@ -855,7 +924,7 @@ test.describe("Host desktop mode", () => {
     await expect(page.getByTestId("locale-switcher-trigger")).toBeHidden();
     const appChrome = page.getByTestId("desktop-maximized-app-controls");
     await expect(appChrome).toBeVisible();
-    await expect(appChrome.getByTestId("desktop-app-window-title")).toHaveText("FileWisely");
+    await expect(appChrome.getByTestId("desktop-app-window-title")).toHaveCount(0);
     await expect(fileWindow.locator(".desktop-app-window-head")).toHaveCount(0);
     await appChrome.getByTestId("editorwisely-maximize").click();
     await expect(fileWindow).toHaveAttribute("data-maximized", "false");

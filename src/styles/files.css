@@ -27,7 +27,7 @@
   min-width: 520px;
   min-height: 360px;
   border: 1px solid var(--tw-accent-emphasis);
-  border-radius: 12px;
+  border-radius: var(--tw-radius-lg);
   background: var(--tw-bg);
   box-shadow:
     0 0 0 1px rgba(56, 139, 253, 0.25),
@@ -1184,7 +1184,8 @@ body.preview-float-resizing {
 }
 
 /* Files surfaces share a calmer Finder-like hierarchy in local and SSH views. */
-.desktop-app-window-head.has-visible-title {
+.desktop-app-window-head.has-visible-title,
+.desktop-app-window-head.preview-panel-head:has(.filewisely-document-tabs) {
   min-height: 36px;
   height: 36px;
   padding-inline: 10px;

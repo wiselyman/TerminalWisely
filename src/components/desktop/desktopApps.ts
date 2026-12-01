@@ -1,5 +1,5 @@
 import {
-  AiEngineerIcon,
+  AiSparkleIcon,
   HostBrowserIcon,
   LocalFilesIcon,
   FileWiselyIcon,
@@ -41,13 +41,13 @@ export const DESKTOP_APPS: {
   },
   {
     id: "aiLocal",
-    icon: AiEngineerIcon,
+    icon: AiSparkleIcon,
     labelKey: "desktop.appAiLocal",
     testId: "dock-app-ai-local",
   },
   {
     id: "aiLinux",
-    icon: AiEngineerIcon,
+    icon: AiSparkleIcon,
     labelKey: "desktop.appAiLinux",
     testId: "dock-app-ai-linux",
   },

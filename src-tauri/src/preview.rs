@@ -367,6 +367,7 @@ fn classify_preview_kind(extension: &str) -> String {
     match extension {
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp" | "ico" => "image".to_string(),
         "pdf" => "pdf".to_string(),
+        "epub" | "mobi" | "azw" | "azw3" => "book".to_string(),
         "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp" | "rtf" | "wps" => {
             "office".to_string()
         }
@@ -434,7 +435,7 @@ fn is_text_preview_kind(kind: &str) -> bool {
 fn is_binary_preview_kind(kind: &str) -> bool {
     matches!(
         kind,
-        "image" | "pdf" | "office" | "archive" | "video" | "audio"
+        "image" | "pdf" | "office" | "archive" | "video" | "audio" | "book"
     )
 }
 
@@ -755,6 +756,20 @@ mod mime_hint_tests {
     fn png_and_unknown() {
         assert_eq!(mime_hint_from_path("/a/b.png"), "image/png");
         assert_eq!(mime_hint_from_path("/a/b.bin"), "application/octet-stream");
+    }
+}
+
+#[cfg(test)]
+mod book_preview_tests {
+    use super::{classify_preview_kind, is_binary_preview_kind};
+
+    #[test]
+    fn books_download_as_binary_previews() {
+        for extension in ["epub", "mobi", "azw", "azw3"] {
+            let kind = classify_preview_kind(extension);
+            assert_eq!(kind, "book");
+            assert!(is_binary_preview_kind(&kind));
+        }
     }
 }
 

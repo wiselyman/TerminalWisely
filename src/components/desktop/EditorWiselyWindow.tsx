@@ -7,16 +7,21 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { closeBrackets } from "@codemirror/autocomplete";
 import { HighlightStyle, defaultHighlightStyle, syntaxHighlighting, indentOnInput } from "@codemirror/language";
 import { search, searchKeymap, openSearchPanel } from "@codemirror/search";
+import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { Save, Search, FolderOpen, PanelLeft } from "lucide-react";
+import { Play, Save, Search, FolderOpen, PanelLeft } from "lucide-react";
 import type { DesktopTarget } from "../../lib/desktopTarget";
 import { desktopTargetKey } from "../../lib/desktopTarget";
+import { isWindowsHost } from "../../lib/hostOs";
+import { queueLocalTerminalCommand } from "../../lib/localTerminalCommandBridge";
 import { editorLanguageExtension } from "../../lib/editorWiselyLanguages";
+import { buildRunScriptCommand, isRunnableScriptPath } from "../../lib/runShellScript";
 import { editorWiselyDirectoryForPath, readEditorWiselyRecents } from "../../lib/editorWiselyRecents";
 import { useEditorWiselyStore, type EditorDocument } from "../../stores/editorWiselyStore";
 import { useDesktopStore } from "../../stores/desktopStore";
 import { DesktopAppWindow } from "./DesktopAppWindow";
 import { FileWiselyIcon } from "../WorkspaceToolIcons";
+import { LocalFsEntryIcon } from "../LocalFsIcons";
 import { MarkWiselyFilePicker } from "./MarkWiselyFilePicker";
 import { EditorWiselyTree } from "./EditorWiselyTree";
 import "./EditorWiselyWindow.css";
@@ -91,17 +96,37 @@ export function EditorWiselyWindow({ target, embedded = false, showTabs = true }
   }, [active?.id, active?.loading, darkTheme, target, edit]);
 
   useEffect(() => {
-    if (!active || active.text === active.savedText || active.saving || active.error) return;
-    const timeout = window.setTimeout(() => { void save(target, active.id); }, 800);
-    return () => window.clearTimeout(timeout);
-  }, [active?.id, active?.text, active?.savedText, active?.saving, active?.error, target, save]);
+    if (!active || active.loading) return;
+    const onSaveShortcut = (event: KeyboardEvent) => {
+      if (event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "s") return;
+      event.preventDefault();
+      event.stopPropagation();
+      void save(target, active.id);
+    };
+    window.addEventListener("keydown", onSaveShortcut, true);
+    return () => window.removeEventListener("keydown", onSaveShortcut, true);
+  }, [active?.id, active?.loading, target, save]);
+
+  const runActive = () => {
+    if (!active) return;
+    const shell = target.kind === "local" && isWindowsHost() ? "powershell" : "unix";
+    const command = buildRunScriptCommand(active.path, null, null, shell);
+    if (!command) return;
+    useDesktopStore.getState().launchApp("terminal");
+    if (target.kind === "ssh") {
+      void invoke("insert_terminal_command", { request: { session_id: target.sessionId, command } }).catch(() => undefined);
+      return;
+    }
+    queueLocalTerminalCommand(command);
+  };
+  const runnable = active ? isRunnableScriptPath(active.path, null, null, target.kind === "local" && isWindowsHost() ? "powershell" : "unix") : false;
 
   const requestClose = (id: string) => { const doc = docs.find((d) => d.id === id); if (doc && doc.text !== doc.savedText) setConfirmClose(id); else close(target, id); };
-  return <DesktopAppWindow embedded={embedded} appId="filewisely" title="FileWisely" leading={<FileWiselyIcon />} panelTestId="editorwisely-window" floatTestId="editorwisely-window-float" minimizeTestId="editorwisely-minimize" maximizeTestId="editorwisely-maximize" closeTestId="editorwisely-close" bodyClassName="editorwisely-window filewisely-window" onCloseRequest={() => { if (dirty) { const id = active?.id; if (id) setConfirmClose(id); return false; } closeApp("filewisely"); return true; }} headerLeadingActions={showTabs ? <div className="editorwisely-tabs" role="tablist">{docs.map((doc) => <span className={`editorwisely-tab${doc.id === activeId ? " active" : ""}`} key={doc.id}><button role="tab" aria-selected={doc.id === activeId} onClick={() => activate(target, doc.id)}>{doc.path.split(/[\\/]/).pop()} {doc.text !== doc.savedText ? "●" : ""}</button><button aria-label={t("editor.closeDocument", { name: doc.path.split(/[\\/]/).pop() })} onClick={() => requestClose(doc.id)}>×</button></span>)}</div> : undefined} headerActions={!embedded ? <button type="button" className="preview-toolbar-icon" title={t(treeOpen ? "editor.hideTree" : "editor.showTree")} aria-label={t(treeOpen ? "editor.hideTree" : "editor.showTree")} aria-pressed={treeOpen} data-testid="editorwisely-tree-toggle" onClick={() => setTreeOpen((open) => !open)}><PanelLeft size={16}/></button> : undefined}>
+  return <DesktopAppWindow embedded={embedded} appId="filewisely" title="FileWisely" leading={<FileWiselyIcon />} panelTestId="editorwisely-window" floatTestId="editorwisely-window-float" minimizeTestId="editorwisely-minimize" maximizeTestId="editorwisely-maximize" closeTestId="editorwisely-close" bodyClassName="editorwisely-window filewisely-window" onCloseRequest={() => { if (dirty) { const id = active?.id; if (id) setConfirmClose(id); return false; } closeApp("filewisely"); return true; }} headerLeadingActions={showTabs ? <div className="editorwisely-tabs" role="tablist">{docs.map((doc) => { const name = doc.path.split(/[\\/]/).pop() ?? doc.path; return <span className={`editorwisely-tab${doc.id === activeId ? " active" : ""}`} key={doc.id}><button type="button" role="tab" aria-selected={doc.id === activeId} title={name} onClick={() => activate(target, doc.id)}><LocalFsEntryIcon kind="file" name={name} /><span>{name}{doc.text !== doc.savedText ? " ●" : ""}</span></button><button type="button" aria-label={t("editor.closeDocument", { name })} onClick={() => requestClose(doc.id)}>×</button></span>; })}</div> : undefined} headerActions={!embedded ? <button type="button" className="preview-toolbar-icon" title={t(treeOpen ? "editor.hideTree" : "editor.showTree")} aria-label={t(treeOpen ? "editor.hideTree" : "editor.showTree")} aria-pressed={treeOpen} data-testid="editorwisely-tree-toggle" onClick={() => setTreeOpen((open) => !open)}><PanelLeft size={16}/></button> : undefined}>
     <div className="editorwisely-workspace">
       {treeOpen ? <EditorWiselyTree target={target} activePath={active?.path ?? null} onOpen={(path) => void openPath(path)} /> : null}
       <main className="editorwisely-main">
-        <div className="editorwisely-toolbar"><span className="editorwisely-toolbar-path">{active?.path ?? t("editor.empty")}</span><span className="editorwisely-toolbar-actions"><button type="button" className="preview-toolbar-icon" title={t("editor.find")} aria-label={t("editor.find")} onClick={() => { if (viewRef.current) openSearchPanel(viewRef.current); }}><Search size={16}/></button><button type="button" className="preview-toolbar-icon" title={t("editor.save")} aria-label={t("editor.save")} onClick={() => void save(target)} disabled={!active || active.text === active.savedText}><Save size={16}/></button><span>{active?.loading ? t("editor.loading") : active?.saving ? t("editor.saving") : active && active.text === active.savedText ? t("editor.saved") : t("editor.unsaved")}</span></span></div>
+        <div className="editorwisely-toolbar"><span className="editorwisely-toolbar-path">{active?.path ?? t("editor.empty")}</span><span className="editorwisely-toolbar-actions">{runnable ? <button type="button" className="preview-toolbar-icon" data-testid="editorwisely-run" title={t("editor.run")} aria-label={t("editor.run")} onClick={runActive}><Play size={16}/></button> : null}<button type="button" className="preview-toolbar-icon" title={t("editor.find")} aria-label={t("editor.find")} onClick={() => { if (viewRef.current) openSearchPanel(viewRef.current); }}><Search size={16}/></button><button type="button" className="preview-toolbar-icon" title={t("editor.save")} aria-label={t("editor.save")} onClick={() => void save(target)} disabled={!active || active.text === active.savedText}><Save size={16}/></button><span>{active?.loading ? t("editor.loading") : active?.saving ? t("editor.saving") : active && active.text === active.savedText ? t("editor.saved") : t("editor.unsaved")}</span></span></div>
         {active?.error ? <div role="alert" className="editorwisely-error">{t(`editor.error.${active.error}`, { defaultValue: active.error })}{target.kind === "local" ? <button type="button" data-testid="editorwisely-save-as" onClick={() => void saveAs(active)}>{t("editor.saveAs")}</button> : null}</div> : null}
         {active ? active.loading ? <div className="editorwisely-loading" role="status">{t("editor.loading")}</div> : <div className="editorwisely-cm" ref={host} data-testid="editorwisely-editor"/> : <section className="editorwisely-home" data-testid="editorwisely-home"><header><FileWiselyIcon/><div><h2>FileWisely</h2><p>{t("editor.subtitle")}</p></div></header><button type="button" data-testid="editorwisely-open-document" onClick={() => setPickerOpen(true)}><FolderOpen/><span>{t("editor.openDocument")}</span></button><section><h3>{t("editor.recentTitle")}</h3>{recentPaths.length ? recentPaths.map((path) => <button type="button" className="editorwisely-recent" key={path} onClick={() => void openPath(path)}><strong>{path.split(/[\\/]/).pop()}</strong><small>{path}</small></button>) : <p>{t("editor.noRecentFiles")}</p>}</section></section>}
         {active ? <footer className="editorwisely-status"><span>{active.language}</span><span>Ln {cursor.line}, Col {cursor.col}</span><span>UTF-8{active.format.bom ? " BOM" : ""}</span><span>{active.format.newline === "\r\n" ? "CRLF" : "LF"}</span></footer> : null}

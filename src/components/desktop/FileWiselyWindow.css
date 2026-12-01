@@ -1,7 +1,16 @@
-.filewisely-workspace > .filewisely-tree-toggle {
+.desktop-app-window-head .filewisely-tree-toggle {
   flex: 0 0 auto;
-  align-self: flex-start;
-  margin: 8px 4px 0 8px;
+  margin-right: 4px;
+}
+
+.desktop-app-window-head:has(.filewisely-document-tabs) {
+  border-bottom: 0;
+}
+
+.desktop-app-window-head.is-compact:has(.filewisely-document-tabs) .desktop-app-window-title-wrap.is-spacer {
+  flex: 0 0 0;
+  width: 0;
+  min-width: 0;
 }
 
 .filewisely-workspace {
@@ -89,9 +98,217 @@
 
 .filewisely-content .filewisely-native-pdf,
 .filewisely-content .filewisely-image-preview,
-.filewisely-message {
+.filewisely-content .filewisely-reading-memory {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
   overflow: auto;
+}
+
+.filewisely-content > .filewisely-message {
+  flex: 0 1 auto;
+  align-self: flex-start;
+  padding: 12px 16px;
+}
+
+.filewisely-content .empty-state:not(.filewisely-message) {
+  display: grid;
+  place-items: center;
+  flex: 1 1 auto;
+  align-self: stretch;
+  width: 100%;
+  min-height: 0;
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.filewisely-reading-memory {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.filewisely-book {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.filewisely-book-nav {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+}
+
+.filewisely-book-chapter {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 16px;
+}
+
+.filewisely-content .ofv-viewport:has(.ofv-epub-reader) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.filewisely-content .ofv-epub,
+.filewisely-content .ofv-epub > .ofv-section {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.filewisely-content .ofv-epub-reader {
+  flex: 1 1 auto;
+  height: 100%;
+  max-height: none;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.filewisely-kept-preview {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.filewisely-content .filewisely-slides,
+.filewisely-content .filewisely-word-frame,
+.filewisely-content .filewisely-sheet-frame {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.filewisely-office-host,
+.filewisely-office-mount,
+.filewisely-office-surface {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.filewisely-content .filewisely-slides .filewisely-pptx {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+}
+
+.filewisely-word-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  background: var(--tw-surface-2);
+}
+
+.filewisely-word .docx-wrapper {
+  background: transparent;
+}
+
+.filewisely-word .docx-wrapper > section.docx {
+  background: #fff;
+  margin-bottom: 16px;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 16%);
+}
+
+.filewisely-sheet {
+  background: #fff;
+  color: #1c2333;
+}
+
+.filewisely-sheet .vue-office-excel,
+.filewisely-sheet .vue-office-excel-main,
+.filewisely-sheet .x-spreadsheet {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.filewisely-sheet .ofv-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  overflow: auto;
+  background: var(--tw-surface);
+  border-bottom: 1px solid var(--tw-border);
+}
+
+.filewisely-sheet .ofv-tabs button {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--tw-fg);
+  font: inherit;
+  font-size: var(--tw-font-dense);
+}
+
+.filewisely-sheet .ofv-tabs button[aria-selected="true"] {
+  box-shadow: inset 0 -2px 0 var(--tw-accent-emphasis);
+  color: var(--tw-fg);
+}
+
+.filewisely-sheet-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  background: #fff;
+}
+
+.filewisely-sheet-scroll table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  background: #fff;
+}
+
+.filewisely-sheet-scroll td {
+  border: 1px solid var(--tw-border);
+  padding: 1px 3px;
+  overflow: hidden;
+  vertical-align: bottom;
+  white-space: pre;
+  color: #1c2333;
+  font-size: var(--tw-font-dense);
+  line-height: 1.3;
 }

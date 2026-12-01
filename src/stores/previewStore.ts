@@ -58,6 +58,7 @@ interface PreviewState {
   focusedSessionId: string | null;
   sessionUi: Record<string, SessionPreviewUi>;
   minimized: boolean;
+  hostedByFileWisely: Record<string, true>;
   width: number;
   height: number;
   maximized: boolean;
@@ -69,6 +70,8 @@ interface PreviewState {
   setHeight: (height: number) => void;
   toggleMaximize: () => void;
   minimizePreview: () => void;
+  hostPreviewInFileWisely: (sessionId: string) => void;
+  releasePreviewHost: (sessionId: string) => void;
   restorePreview: () => void;
   activateTab: (tabId: string) => void;
   syncTerminalSession: (sessionId: string) => void;
@@ -124,6 +127,7 @@ export const usePreviewStore = create<PreviewState>((set, get) => ({
   focusedSessionId: null,
   sessionUi: {},
   minimized: false,
+  hostedByFileWisely: {},
   width: Number(localStorage.getItem(PREVIEW_WIDTH_KEY)) || DEFAULT_PREVIEW_WIDTH,
   height: Number(localStorage.getItem(PREVIEW_HEIGHT_KEY)) || DEFAULT_PREVIEW_HEIGHT,
   maximized: false,
@@ -178,6 +182,25 @@ export const usePreviewStore = create<PreviewState>((set, get) => ({
       minimized: true,
       maximized: false,
       sessionUi: persistSessionUi(state, tab.sessionId, { minimized: true }),
+    });
+  },
+
+  hostPreviewInFileWisely: (sessionId) => {
+    set((state) => ({
+      hostedByFileWisely: { ...state.hostedByFileWisely, [sessionId]: true },
+      minimized: true,
+      maximized: false,
+      sessionUi: persistSessionUi(state, sessionId, { minimized: true }),
+    }));
+  },
+
+  releasePreviewHost: (sessionId) => {
+    set((state) => {
+      if (previewTabsForSession(state.tabs, sessionId).length > 0) return {};
+      if (!state.hostedByFileWisely[sessionId]) return {};
+      const hostedByFileWisely = { ...state.hostedByFileWisely };
+      delete hostedByFileWisely[sessionId];
+      return { hostedByFileWisely };
     });
   },
 
@@ -240,7 +263,7 @@ export const usePreviewStore = create<PreviewState>((set, get) => ({
         savedId && sessionTabs.some((tab) => tab.id === savedId)
           ? savedId
           : sessionTabs[sessionTabs.length - 1]!.id;
-      nextMinimized = saved?.minimized ?? false;
+      nextMinimized = state.hostedByFileWisely[sessionId] ? true : (saved?.minimized ?? false);
     }
 
     const nextActiveTabId =
@@ -334,16 +357,17 @@ export const usePreviewStore = create<PreviewState>((set, get) => ({
 
     const id = previewTabId(sessionId, path);
     const existing = get().tabs.find((tab) => tab.id === id);
+    const minimized = Boolean(get().hostedByFileWisely[sessionId]);
     if (existing?.data && !existing.loading) {
       set((state) => ({
         activeTabId: id,
         focusedSessionId: sessionId,
-        minimized: false,
+        minimized,
         sudoPrompt: null,
         sudoPassword: "",
         sessionUi: persistSessionUi(state, sessionId, {
           activeTabId: id,
-          minimized: false,
+          minimized,
         }),
       }));
       return;
@@ -355,25 +379,25 @@ export const usePreviewStore = create<PreviewState>((set, get) => ({
         tabs: [...state.tabs, newTab],
         activeTabId: id,
         focusedSessionId: sessionId,
-        minimized: false,
+        minimized,
         sudoPrompt: null,
         sudoPassword: "",
         sessionUi: persistSessionUi(state, sessionId, {
           activeTabId: id,
-          minimized: false,
+          minimized,
         }),
       }));
     } else {
       set((state) => ({
         activeTabId: id,
         focusedSessionId: sessionId,
-        minimized: false,
+        minimized,
         sudoPrompt: null,
         sudoPassword: "",
         tabs: updateTab(state.tabs, id, { loading: true, error: null }),
         sessionUi: persistSessionUi(state, sessionId, {
           activeTabId: id,
-          minimized: false,
+          minimized,
         }),
       }));
     }
@@ -540,6 +564,7 @@ export const usePreviewStore = create<PreviewState>((set, get) => ({
         activeTabId: null,
         focusedSessionId: null,
         sessionUi: {},
+        hostedByFileWisely: {},
         minimized: false,
         maximized: false,
         restoreWidth: null,
@@ -550,9 +575,13 @@ export const usePreviewStore = create<PreviewState>((set, get) => ({
       return;
     }
 
+    const sessionRemaining = previewTabsForSession(nextTabs, tab.sessionId).length;
+    const hostedByFileWisely = { ...state.hostedByFileWisely };
+    if (sessionRemaining === 0) delete hostedByFileWisely[tab.sessionId];
     set({
       tabs: nextTabs,
       activeTabId: nextActiveId,
+      hostedByFileWisely,
       minimized:
         state.focusedSessionId === tab.sessionId && nextActiveId == null
           ? true

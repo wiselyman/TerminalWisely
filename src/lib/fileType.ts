@@ -9,6 +9,7 @@ export type PreviewKind =
   | "archive"
   | "video"
   | "audio"
+  | "book"
   | "unsupported";
 
 const TEXT_EXTENSIONS = new Set([
@@ -110,6 +111,8 @@ const AUDIO_EXTENSIONS = new Set([
   "flac",
 ]);
 
+const BOOK_EXTENSIONS = new Set(["epub", "mobi", "azw", "azw3"]);
+
 /** Basename extension without the dot; empty for extensionless / `.gitignore`-style names. */
 export function extensionOfPath(path: string): string {
   const base = path.split(/[/\\]/).pop() ?? path;
@@ -135,6 +138,7 @@ export function previewKindFromExtension(
   const ext = extension.toLowerCase();
   if (IMAGE_EXTENSIONS.has(ext)) return "image";
   if (ext === "pdf") return "pdf";
+  if (BOOK_EXTENSIONS.has(ext)) return "book";
   if (OFFICE_EXTENSIONS.has(ext)) return "office";
   if (ARCHIVE_EXTENSIONS.has(ext)) return "archive";
   if (VIDEO_EXTENSIONS.has(ext)) return "video";
@@ -168,7 +172,8 @@ export function isReadonlyBinaryPreviewKind(kind: string): boolean {
     kind === "office" ||
     kind === "archive" ||
     kind === "video" ||
-    kind === "audio"
+    kind === "audio" ||
+    kind === "book"
   );
 }
 

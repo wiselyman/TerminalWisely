@@ -49,6 +49,8 @@ type Props = {
   headerActions?: ReactNode;
   /** Optional app-specific controls rendered before the centered title. */
   headerLeadingActions?: ReactNode;
+  /** Optional control pinned after the leading mark and before the title. */
+  headerStart?: ReactNode;
   /** Hide title/subtitle text; aria-label still uses `title`. */
   hideTitleText?: boolean;
   /** Show the app name in a normal floating window titlebar. */
@@ -85,6 +87,7 @@ export function DesktopAppWindow({
   leading,
   headerActions,
   headerLeadingActions,
+  headerStart,
   showWindowTitle = false,
   panelTestId,
   floatTestId,
@@ -155,7 +158,7 @@ export function DesktopAppWindow({
   if (!maximized && !liveFrame) return null;
 
   const AppIcon = DESKTOP_APPS.find((app) => app.id === appId)?.icon;
-  const mark = leading ?? (AppIcon ? <AppIcon /> : null);
+  const mark = leading !== undefined ? leading : (AppIcon ? <AppIcon /> : null);
   const header = (
     <header
       className={`preview-panel-head desktop-app-window-head is-compact${
@@ -173,6 +176,7 @@ export function DesktopAppWindow({
           {mark}
         </span>
       ) : null}
+      {headerStart}
       {showWindowTitle && !maximized ? (
         <span className="desktop-app-window-title" data-testid="desktop-app-window-title">
           {title}
@@ -180,7 +184,7 @@ export function DesktopAppWindow({
       ) : null}
       {headerLeadingActions}
       {headerTabs}
-      {maximized ? (
+      {maximized && showWindowTitle ? (
         <span
           className="desktop-app-window-maximized-title"
           data-testid="desktop-app-window-title"

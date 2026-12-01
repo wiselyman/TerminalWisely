@@ -385,7 +385,7 @@
   "desktop.appAiLocal": "本机 AI",
   "desktop.appAiLinux": "AI Linux",
   "desktop.appMarkWisely": "MarkWisely",
-  "desktop.appFileWisely": "全能文件台",
+  "desktop.appFileWisely": "工作台",
   "desktop.appEditorWisely": "EditorWisely",
   "editor.openWith": "用全能文件台打开",
   "editor.openTitle": "打开文本文件",
@@ -400,6 +400,7 @@
   "editor.empty": "从文件管理器打开文本文件开始编辑",
   "editor.find": "查找和替换",
   "editor.save": "保存",
+  "editor.run": "运行",
   "editor.saveAs": "另存为…",
   "editor.loading": "正在读取文件…",
   "editor.saved": "已保存",
@@ -641,5 +642,8 @@
   "fileWisely.loadingPreview": "正在加载预览…",
   "fileWisely.waitingPreview": "正在等待预览数据…",
   "fileWisely.unsupportedPreview": "暂不支持预览此文件类型。",
-  "fileWisely.closePreview": "关闭 {{name}}"
+  "fileWisely.closePreview": "关闭 {{name}}",
+  "fileWisely.bookPrevious": "上一章",
+  "fileWisely.bookNext": "下一章",
+  "fileWisely.bookLocked": "这本书被锁住了。"
 }

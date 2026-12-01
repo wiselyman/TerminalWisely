@@ -69,11 +69,24 @@ export function CommandNavigatorIcon() {
   );
 }
 
-/** lucide: message-square — AI Agent */
+/** lucide: message-square — AI Agent sidebar tool */
 export function AiEngineerIcon() {
   return (
     <svg viewBox="0 0 24 24" {...iconProps}>
       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </svg>
+  );
+}
+
+/** Four-point sparkle for the AI dock tiles. Single star from lucide sparkles. */
+export function AiSparkleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" {...iconProps}>
+      <path
+        d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"
+        fill="currentColor"
+        stroke="none"
+      />
     </svg>
   );
 }
@@ -103,9 +116,15 @@ export function EditorWiselyIcon() {
   return <svg viewBox="0 0 24 24" {...iconProps} strokeWidth={1.8}><path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5M8 12h8M8 16h8"/></svg>;
 }
 
-/** Unified FileWisely document workspace. */
+/** Stacked documents — multi-format workbench, not a sidebar/collapse mark. */
 export function FileWiselyIcon() {
-  return <svg viewBox="0 0 24 24" {...iconProps} strokeWidth={1.8}><path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5M8 12h8M8 16h5"/><circle cx="18" cy="18" r="3"/></svg>;
+  return (
+    <svg viewBox="0 0 24 24" {...iconProps}>
+      <rect x="7" y="2" width="12" height="15" rx="2" />
+      <rect x="3" y="6" width="12" height="15" rx="2" />
+      <path d="M6 11h6M6 14h6M6 17h4" />
+    </svg>
+  );
 }
 
 /** lucide: monitor — host workspace / this computer */

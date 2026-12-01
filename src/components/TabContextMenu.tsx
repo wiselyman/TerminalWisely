@@ -5,6 +5,7 @@ import {
   ArrowLeftToLine,
   ArrowRightToLine,
   CopyX,
+  SquareX,
   X,
 } from "lucide-react";
 import { isSyntheticTerminalMouseEvent } from "../lib/terminalSelectionDrag";
@@ -20,6 +21,7 @@ interface TabContextMenuProps {
   onCloseOthers: () => void;
   onCloseLeft: () => void;
   onCloseRight: () => void;
+  onCloseAll?: () => void;
 }
 
 const MENU_WIDTH = 220;
@@ -38,6 +40,7 @@ export function TabContextMenu({
   onCloseOthers,
   onCloseLeft,
   onCloseRight,
+  onCloseAll,
 }: TabContextMenuProps) {
   const { t } = useTranslation("shell");
   const menuRef = useRef<HTMLDivElement>(null);
@@ -100,6 +103,7 @@ export function TabContextMenu({
     >
       <ContextMenuItem
         icon={X}
+        data-testid="tab-menu-close"
         onClick={() => {
           onCloseTab();
           onClose();
@@ -109,6 +113,7 @@ export function TabContextMenu({
       </ContextMenuItem>
       <ContextMenuItem
         icon={CopyX}
+        data-testid="tab-menu-close-others"
         disabled={!hasOthers}
         onClick={() => {
           onCloseOthers();
@@ -119,6 +124,7 @@ export function TabContextMenu({
       </ContextMenuItem>
       <ContextMenuItem
         icon={ArrowLeftToLine}
+        data-testid="tab-menu-close-left"
         disabled={!hasLeft}
         onClick={() => {
           onCloseLeft();
@@ -129,6 +135,7 @@ export function TabContextMenu({
       </ContextMenuItem>
       <ContextMenuItem
         icon={ArrowRightToLine}
+        data-testid="tab-menu-close-right"
         disabled={!hasRight}
         onClick={() => {
           onCloseRight();
@@ -137,6 +144,16 @@ export function TabContextMenu({
       >
         {t("closeRight")}
       </ContextMenuItem>
+      {onCloseAll ? <ContextMenuItem
+        icon={SquareX}
+        data-testid="tab-menu-close-all"
+        onClick={() => {
+          onCloseAll();
+          onClose();
+        }}
+      >
+        {t("closeAll")}
+      </ContextMenuItem> : null}
     </div>,
     document.body,
   );

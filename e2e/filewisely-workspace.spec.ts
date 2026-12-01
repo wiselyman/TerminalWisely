@@ -28,26 +28,31 @@ test.describe("FileWisely welcome and workspace", () => {
     await expect(page.locator(".markwisely-empty")).toHaveText("Files you open will appear here.");
   });
 
-  test("places the tree collapse control to the left of the folder name", async ({ page }) => {
+  test("places the tree collapse control in the title bar so a collapsed tree leaves no side strip", async ({ page }) => {
     await gotoApp(page);
     const api = await twE2e(page);
     await api.openHome();
     await openLocalFileWisely(page);
 
-    const toggle = page.getByTestId("editorwisely-tree-toggle");
-    const root = page.getByTestId("editorwisely-tree-root");
+    const win = page.getByTestId("editorwisely-window");
+    const toggle = win.getByTestId("editorwisely-tree-toggle");
+    const header = win.locator(".desktop-app-window-head");
+    const workspace = page.getByTestId("filewisely-workspace");
     await expect(toggle).toBeVisible();
     const toggleBox = (await toggle.boundingBox())!;
-    const rootBox = (await root.boundingBox())!;
-    expect(toggleBox.x + toggleBox.width).toBeLessThanOrEqual(rootBox.x + 1);
-    expect(Math.abs(toggleBox.y - rootBox.y)).toBeLessThan(24);
+    const headerBox = (await header.boundingBox())!;
+    const workspaceBox = (await workspace.boundingBox())!;
+    expect(toggleBox.y + toggleBox.height).toBeLessThanOrEqual(workspaceBox.y + 2);
+    expect(toggleBox.x).toBeGreaterThanOrEqual(headerBox.x - 1);
+    expect(toggleBox.x).toBeLessThan(headerBox.x + 56);
 
     await toggle.click();
     await expect(page.getByTestId("editorwisely-tree")).toBeHidden();
-    const workspace = (await page.getByTestId("filewisely-workspace").boundingBox())!;
-    const collapsed = (await toggle.boundingBox())!;
-    expect(collapsed.x).toBeLessThanOrEqual(workspace.x + 16);
-    expect(collapsed.y).toBeLessThanOrEqual(workspace.y + 16);
+    await expect(workspace.locator("> .filewisely-tree-toggle")).toHaveCount(0);
+    const content = (await page.locator(".filewisely-content").boundingBox())!;
+    const collapsedWorkspace = (await workspace.boundingBox())!;
+    expect(Math.abs(content.x - collapsedWorkspace.x)).toBeLessThanOrEqual(2);
+    await expect(toggle).toBeVisible();
   });
 
   test("lets Markdown use the editor width after the window grows", async ({ page }) => {
@@ -128,6 +133,119 @@ test.describe("FileWisely file tree", () => {
     expect(iconBox?.width).toBeGreaterThanOrEqual(14);
   });
 
+  test("opens a tab menu that closes tabs to one side and closes every tab", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openHome();
+    await api.seedLocalText("/tmp/tabs/a.txt", "a");
+    await api.seedLocalText("/tmp/tabs/b.txt", "b");
+    await api.seedLocalText("/tmp/tabs/c.txt", "c");
+    await api.simulateLocalFileOpen("/tmp/tabs/a.txt");
+    await api.simulateLocalFileOpen("/tmp/tabs/b.txt");
+    await api.simulateLocalFileOpen("/tmp/tabs/c.txt");
+
+    const tabs = page.getByTestId("filewisely-document-tabs").getByRole("tab");
+    await expect(tabs).toHaveCount(3);
+    await tabs.nth(1).click({ button: "right" });
+    const menu = page.getByRole("menu", { name: /Tab actions|页签操作/ });
+    await expect(menu.getByTestId("tab-menu-close-left")).toBeEnabled();
+    await expect(menu.getByTestId("tab-menu-close-right")).toBeEnabled();
+    await expect(menu.getByTestId("tab-menu-close-all")).toBeEnabled();
+    await menu.getByTestId("tab-menu-close-left").click();
+    await expect(tabs).toHaveCount(2);
+    await expect(tabs.nth(0)).toContainText("b.txt");
+    await expect(tabs.nth(1)).toContainText("c.txt");
+
+    await tabs.nth(0).click({ button: "right" });
+    await page.getByTestId("tab-menu-close-right").click();
+    await expect(tabs).toHaveCount(1);
+    await expect(tabs.nth(0)).toContainText("b.txt");
+
+    await tabs.nth(0).click({ button: "right" });
+    await expect(page.getByTestId("tab-menu-close-left")).toBeDisabled();
+    await expect(page.getByTestId("tab-menu-close-right")).toBeDisabled();
+    await page.getByTestId("tab-menu-close-all").click();
+    await expect(page.getByTestId("filewisely-document-tabs")).toHaveCount(0);
+    await expect(page.getByTestId("filewisely-welcome")).toBeVisible();
+  });
+
+  test("opens an EPUB in the document preview instead of the text editor", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openHome();
+    await api.seedLocalText("/tmp/books/guide.epub", "not text");
+    await api.simulateLocalFileOpen("/tmp/books/guide.epub");
+
+    await expect(page.getByTestId("filewisely-document-tabs")).toContainText("guide.epub");
+    const epubTab = page.getByRole("tab", { name: "guide.epub" });
+    await expect(epubTab.locator("[data-file-icon='file-type-epub']")).toBeVisible();
+    const epubTabShape = await epubTab.evaluate((tab) => {
+      const shell = tab.closest<HTMLElement>(".editorwisely-tab");
+      const style = getComputedStyle(shell ?? tab);
+      return {
+        inHeader: !!tab.closest(".desktop-app-window-head"),
+        topRadius: Number.parseFloat(style.borderTopLeftRadius),
+        bottomRadius: Number.parseFloat(style.borderBottomLeftRadius),
+        borderWidth: Number.parseFloat(style.borderTopWidth),
+      };
+    });
+    expect(epubTabShape.inHeader).toBe(true);
+    expect(epubTabShape.topRadius).toBeGreaterThan(0);
+    expect(epubTabShape.bottomRadius).toBe(0);
+    expect(epubTabShape.borderWidth).toBe(0);
+    await expect(page.getByTestId("filewisely-epub-preview")).toBeVisible();
+    await expect(page.getByText("This file contains binary data and cannot be edited as text.")).toHaveCount(0);
+    await expect(page.getByText("该文件包含二进制内容，无法作为文本编辑。")).toHaveCount(0);
+  });
+
+  test("shrinks many document tabs in the title bar without a scrollbar", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openHome();
+    for (let index = 1; index <= 14; index += 1) {
+      const name = `camera-frame-source-${String(index).padStart(2, "0")}.cpp`;
+      await api.seedLocalText(`/tmp/tabs/${name}`, `int value${index} = 0;\n`);
+      await api.simulateLocalFileOpen(`/tmp/tabs/${name}`);
+    }
+
+    const strip = page.getByTestId("filewisely-document-tabs");
+    await expect(strip.getByRole("tab")).toHaveCount(14);
+    const layout = await strip.evaluate((element) => {
+      const panel = element.closest<HTMLElement>(".desktop-app-window");
+      const header = panel?.querySelector<HTMLElement>(":scope > .desktop-app-window-head");
+      const workspace = panel?.querySelector<HTMLElement>(".filewisely-workspace");
+      const tabs = [...element.querySelectorAll<HTMLElement>(".editorwisely-tab")];
+      const widths = tabs.map((tab) => tab.getBoundingClientRect().width);
+      const stripBox = element.getBoundingClientRect();
+      const headerBox = header?.getBoundingClientRect();
+      const workspaceBox = workspace?.getBoundingClientRect();
+      const active = element.querySelector<HTMLElement>(".editorwisely-tab.active");
+      const activeBox = active?.getBoundingClientRect();
+      const controlsFit = tabs.every((tab) => {
+        const box = tab.getBoundingClientRect();
+        const icon = tab.querySelector("svg")?.getBoundingClientRect();
+        const close = tab.querySelector("button:last-child")?.getBoundingClientRect();
+        return !!icon && !!close
+          && icon.width >= 12 && icon.left >= box.left - 1 && icon.right <= box.right + 1
+          && close.width >= 12 && close.left >= box.left - 1 && close.right <= box.right + 1;
+      });
+      return {
+        scrollbar: element.offsetHeight - element.clientHeight,
+        fits: element.scrollWidth <= element.clientWidth + 1,
+        widest: Math.max(...widths),
+        inTitleBand: !!headerBox && stripBox.top >= headerBox.top - 1 && stripBox.bottom <= headerBox.bottom + 1,
+        activeMeetsContent: !!activeBox && !!workspaceBox && Math.abs(activeBox.bottom - workspaceBox.top) <= 2,
+        controlsFit,
+      };
+    });
+    expect(layout.scrollbar).toBeLessThan(2);
+    expect(layout.fits).toBe(true);
+    expect(layout.widest).toBeLessThan(180);
+    expect(layout.inTitleBand).toBe(true);
+    expect(layout.activeMeetsContent).toBe(true);
+    expect(layout.controlsFit).toBe(true);
+  });
+
   test("scrolls the active file into view and stays inside the window", async ({ page }) => {
     await gotoApp(page);
     const api = await twE2e(page);
@@ -189,7 +307,7 @@ test.describe("FileWisely file tree", () => {
     await expect.poll(async () => Math.round((await tree.boundingBox())!.width)).toBe(180);
   });
 
-  test("changes folder from the tree header and refreshes without collapsing folders", async ({ page }) => {
+  test("rereads a folder when it is expanded again or opened after leaving", async ({ page }) => {
     await gotoApp(page);
     const api = await twE2e(page);
     await api.openHome();
@@ -220,10 +338,18 @@ test.describe("FileWisely file tree", () => {
     await api.seedLocalText("/tmp/nav/added-later.txt", "added");
     await api.seedLocalText("/tmp/nav/inner/added-inside.txt", "added inside");
     await expect(treeFile(page, "added-later.txt")).toHaveCount(0);
-    await tree.getByTestId("editorwisely-tree-refresh").click();
-    await expect(treeFile(page, "added-later.txt")).toBeVisible();
+    await expect(treeFile(page, "added-inside.txt")).toHaveCount(0);
+    await treeDirectory(page, "inner").click();
+    await expect(treeDirectory(page, "inner")).toHaveAttribute("aria-expanded", "false");
+    await treeDirectory(page, "inner").click();
     await expect(treeFile(page, "added-inside.txt")).toBeVisible();
-    await expect(treeDirectory(page, "inner")).toHaveAttribute("aria-expanded", "true");
+    await expect(treeFile(page, "added-later.txt")).toHaveCount(0);
+
+    await tree.getByTestId("editorwisely-tree-parent").click();
+    await expect(rootLabel).toHaveText("tmp");
+    await treeDirectory(page, "nav").click();
+    await expect(treeFile(page, "added-later.txt")).toBeVisible();
+    await expect(treeDirectory(page, "inner")).toHaveAttribute("aria-expanded", "false");
   });
 
   test("shows hidden files only while the hidden files toggle is on", async ({ page }) => {

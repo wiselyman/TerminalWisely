@@ -714,24 +714,27 @@ const handlers: Record<string, (args: InvokeArgs) => unknown | Promise<unknown>>
     const isMd = extension === "md" || extension === "markdown";
     const isPdf = extension === "pdf";
     const isImage = ["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(extension);
+    const isBook = ["epub", "mobi", "azw", "azw3"].includes(extension);
+    const isOffice = ["doc", "docx", "ppt", "pptx", "xls", "xlsx", "odt", "ods", "odp", "rtf", "wps"].includes(extension);
+    const isArchive = ["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz"].includes(extension);
     const handleId = `preview-${previewHandleSeq}`;
     previewPathsByHandle.set(handleId, path);
     return {
       handle_id: handleId,
-      kind: isPdf ? "pdf" : isImage ? "image" : isMd ? "markdown" : "text",
+      kind: isPdf ? "pdf" : isImage ? "image" : isBook ? "book" : isOffice ? "office" : isArchive ? "archive" : isMd ? "markdown" : "text",
       session_id: String(req.session_id ?? "e2e-ssh-session"),
       resolved_path: path,
       filename,
       extension,
       total_size: 32,
       truncated: false,
-      editable: !isPdf && !isImage,
+      editable: !isPdf && !isImage && !isBook && !isOffice && !isArchive,
       text_content: isMd
         ? previewMarkdownByPath.get(path) ?? (path.endsWith("/links.md")
           ? "# Link test\n\n[Related document](related.md)\n\n## Details\n\n[Jump to details](#details)\n"
           : "# E2E Markdown\n\nUNIQUE_WYSIWYG_MARKER_42\n")
         : "e2e text content\n",
-      local_cache_path: isPdf || isImage ? `/tmp/e2e-preview/${filename}` : null,
+      local_cache_path: isPdf || isImage || isBook || isOffice || isArchive ? `/tmp/e2e-preview/${filename}` : null,
       uses_sudo: false,
     };
   },

@@ -1,22 +1,28 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { PanelLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { DesktopTarget } from "../../lib/desktopTarget";
 import { desktopTargetKey } from "../../lib/desktopTarget";
+import { drainFileWiselyOpen, peekFileWiselyOpenRevision, subscribeFileWiselyOpen } from "../../lib/fileWiselyOpen";
 import { fileWiselyViewForPath } from "../../lib/fileWiselyRouting";
-import { mergeFileWiselyTabs, nextActivePathAfterClose, storePathToFollow, type FileWiselyTab } from "../../lib/fileWiselyTabs";
+import { fileWiselyPreviewBase, fileWiselyRemoteTab, withFileWiselyPreviewMemory, type FileWiselyPreviewMemories } from "../../lib/fileWiselyPreviewSlot";
+import { probeFileWiselyBytes } from "../../lib/fileWiselySize";
+import { fileTabsChosenByMenu, mergeFileWiselyTabs, nextActivePathAfterClose, storePathToFollow, type FileTabMenuAction, type FileWiselyTab } from "../../lib/fileWiselyTabs";
 import { TREE_DEFAULT_WIDTH, clampTreeWidth } from "../../lib/fileWiselyTree";
 import { useEditorWiselyStore, type EditorDocument } from "../../stores/editorWiselyStore";
 import { useMarkWiselyStore, type MarkWiselyDocument } from "../../stores/markWiselyStore";
 import { previewTabId } from "../../stores/previewTypes";
 import { usePreviewStore } from "../../stores/previewStore";
+import { TabContextMenu } from "../TabContextMenu";
+import { LocalFsEntryIcon } from "../LocalFsIcons";
 import { DesktopAppWindow } from "./DesktopAppWindow";
 import { EditorWiselyTree, type TreeRootRequest } from "./EditorWiselyTree";
 import { EditorWiselyWindow } from "./EditorWiselyWindow";
 import { MarkWiselyFilePicker } from "./MarkWiselyFilePicker";
 import { MarkWiselyWindow } from "./MarkWiselyWindow";
-import { NativePdfPreview } from "../preview/NativePdfPreview";
-import { OfvReadonlyPreview } from "../preview/OfvReadonlyPreview";
+import { FileWiselyDocumentPreview } from "./FileWiselyDocumentPreview";
+import { FileWiselyKeptPreviews } from "./FileWiselyKeptPreviews";
+import { closePreviewSession, previewByteCacheKey } from "../../lib/previewByteCache";
 import { flushPreviewEditor } from "../../lib/previewEditorFlush";
 import { useToastStore } from "../../stores/toastStore";
 import "./FileWiselyWindow.css";
@@ -32,6 +38,20 @@ function closeTabLabel(tab: FileWiselyTab, name: string, translate: (key: string
   if (tab.kind === "editor") return translate("editor.closeDocument", { name });
   if (tab.kind === "markdown") return translate("markwisely.closeDocument", { name });
   return translate("fileWisely.closePreview", { name });
+}
+
+function FileWiselyKeptRemote({ target, path, shown }: { target: DesktopTarget; path: string; shown: boolean }) {
+  const remote = usePreviewStore((state) => (
+    target.kind === "ssh" ? fileWiselyRemoteTab(state.tabs, target.sessionId, path) : null
+  ));
+  return (
+    <FileWiselyDocumentPreview
+      target={target}
+      path={path}
+      shown={shown}
+      remote={target.kind === "ssh" ? { loading: Boolean(remote?.loading), error: remote?.error ?? null, cachePath: remote?.data?.local_cache_path ?? null } : null}
+    />
+  );
 }
 
 function readStoredTreeWidth(): number {
@@ -55,16 +75,28 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
     return state.openDocuments[key]?.find((document) => document.documentId === activeId) ?? null;
   });
   const activeEditorPath = editorDocs.find((document) => document.id === editorActiveId)?.path ?? null;
-  const [activePath, setActivePath] = useState<string | null>(activeEditorPath ?? markdownDocument?.path ?? null);
-  const [welcomeTool, setWelcomeTool] = useState<"editor" | "markdown" | null>(null);
+  const initialPreviewPath = activeEditorPath ?? markdownDocument?.path ?? null;
+  const [previewMemories, setPreviewMemories] = useState<FileWiselyPreviewMemories>({});
+  const previewMemory = fileWiselyPreviewBase(previewMemories, key, initialPreviewPath);
+  const activePath = previewMemory.activePath;
+  const textBytesByPath = previewMemory.textBytesByPath;
+  const welcomeTool = previewMemory.welcomeTool;
+  const patchPreview = (update: (current: typeof previewMemory) => typeof previewMemory) => {
+    const targetKey = key;
+    const seedPath = initialPreviewPath;
+    setPreviewMemories((current) => withFileWiselyPreviewMemory(current, targetKey, seedPath, update));
+  };
   const [pendingEditorCloseId, setPendingEditorCloseId] = useState<string | null>(null);
   const [treeOpen, setTreeOpen] = useState(true);
   const [treeWidth, setTreeWidth] = useState(readStoredTreeWidth);
   const [treeFolderPicker, setTreeFolderPicker] = useState<{ initialPath: string | null } | null>(null);
   const [treeRootRequest, setTreeRootRequest] = useState<TreeRootRequest | null>(null);
   const [previewTabsByTarget, setPreviewTabsByTarget] = useState<Record<string, PreviewTab[]>>({});
+  const [tabMenu, setTabMenu] = useState<{ index: number; x: number; y: number } | null>(null);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const previewTabs = previewTabsByTarget[key] ?? [];
+  const pendingOpenRevision = useSyncExternalStore(subscribeFileWiselyOpen, peekFileWiselyOpenRevision, () => 0);
+  const openQueue = useRef(Promise.resolve());
 
   const applyTreeWidth = (width: number) => {
     const next = clampTreeWidth(width, workspaceRef.current?.clientWidth ?? Number.POSITIVE_INFINITY);
@@ -98,9 +130,7 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
     event.preventDefault();
     applyTreeWidth(treeWidth + (event.key === "ArrowRight" ? TREE_KEYBOARD_STEP : -TREE_KEYBOARD_STEP));
   };
-  const remotePreviewTabId = target.kind === "ssh" && activePath ? previewTabId(target.sessionId, activePath) : null;
-  const remotePreview = usePreviewStore((state) => remotePreviewTabId ? state.tabs.find((tab) => tab.id === remotePreviewTabId) ?? null : null);
-  const view = useMemo(() => activePath ? fileWiselyViewForPath(activePath) : welcomeTool ?? "welcome", [activePath, welcomeTool]);
+  const view = useMemo(() => activePath ? fileWiselyViewForPath(activePath, textBytesByPath[activePath]) : welcomeTool ?? "welcome", [activePath, textBytesByPath, welcomeTool]);
   const fileTabs = mergeFileWiselyTabs(
     editorDocs.map((document) => ({ id: document.id, path: document.path, dirty: document.text !== document.savedText })),
     markdownDocuments.map((document) => ({ id: document.documentId, path: document.path, dirty: document.text !== document.savedText })),
@@ -108,8 +138,7 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
   );
 
   const activateFileTab = (tab: FileWiselyTab) => {
-    setWelcomeTool(null);
-    setActivePath(tab.path);
+    patchPreview((current) => ({ ...current, welcomeTool: null, activePath: tab.path }));
     if (tab.kind === "editor") useEditorWiselyStore.getState().activate(target, tab.id);
     else if (tab.kind === "markdown") useMarkWiselyStore.getState().activateDocument(key, tab.id);
   };
@@ -120,9 +149,8 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
       markdown: markdownDocument?.documentId ?? null,
       preview: previewTabs.find((item) => item.path === activePath)?.id ?? null,
     });
-    setActivePath(next);
+    patchPreview((current) => ({ ...current, activePath: next, welcomeTool: next ? current.welcomeTool : null }));
     if (!next) {
-      setWelcomeTool(null);
       return;
     }
     const nextTab = fileTabs.find((item) => item.path === next && !(item.kind === tab.kind && item.id === tab.id));
@@ -130,10 +158,28 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
     else if (nextTab?.kind === "markdown") useMarkWiselyStore.getState().activateDocument(key, nextTab.id);
   };
 
+  const releaseRemotePreview = async (path: string) => {
+    closePreviewSession(previewByteCacheKey(key, path));
+    if (target.kind !== "ssh") return;
+    const store = usePreviewStore.getState();
+    await store.closeTab(previewTabId(target.sessionId, path));
+    store.releasePreviewHost(target.sessionId);
+  };
+
+  const readMarkdownDraft = () => {
+    try {
+      return flushPreviewEditor(`markwisely-${key}`);
+    } catch {
+      // The editor can still be loading its converter. Closing must use the stored text.
+      return null;
+    }
+  };
+
   const closeFileTab = async (tab: FileWiselyTab) => {
     const wasActive = activePath === tab.path;
     if (tab.kind === "preview") {
       setPreviewTabsByTarget((current) => ({ ...current, [key]: (current[key] ?? []).filter((item) => item.id !== tab.id) }));
+      await releaseRemotePreview(tab.path);
       if (wasActive) showPathAfterClose(tab);
       return;
     }
@@ -146,13 +192,68 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
       if (wasActive) showPathAfterClose(tab);
       return;
     }
-    const latest = flushPreviewEditor(`markwisely-${key}`);
+    const latest = readMarkdownDraft();
     if (latest !== null) useMarkWiselyStore.getState().setEditorValue(key, latest, tab.id);
     try {
       const current = useMarkWiselyStore.getState().getDocuments(key).find((document) => document.documentId === tab.id);
       if (current && current.text !== current.savedText) await useMarkWiselyStore.getState().saveDocument(key, tab.id);
       await useMarkWiselyStore.getState().closeDocument(key, tab.id);
       if (wasActive) showPathAfterClose(tab);
+    } catch (error) {
+      useToastStore.getState().pushToast(error instanceof Error ? error.message : String(error), false);
+    }
+  };
+
+  const closeTabsWithoutFocus = async (tabs: FileWiselyTab[]) => {
+    const dirty = tabs.filter((tab) => tab.kind === "editor" && tab.dirty);
+    const rest = tabs.filter((tab) => !(tab.kind === "editor" && tab.dirty));
+    const previewIds = new Set(rest.filter((tab) => tab.kind === "preview").map((tab) => tab.id));
+    if (previewIds.size > 0) {
+      setPreviewTabsByTarget((current) => ({ ...current, [key]: (current[key] ?? []).filter((item) => !previewIds.has(item.id)) }));
+      for (const tab of rest) {
+        if (tab.kind === "preview") await releaseRemotePreview(tab.path);
+      }
+    }
+    let flushedMarkdown = false;
+    for (const tab of rest) {
+      if (tab.kind === "editor") {
+        useEditorWiselyStore.getState().close(target, tab.id);
+        continue;
+      }
+      if (tab.kind !== "markdown") continue;
+      if (!flushedMarkdown) {
+        flushedMarkdown = true;
+        const latest = readMarkdownDraft();
+        const activeId = useMarkWiselyStore.getState().activeDocumentIds[key];
+        if (latest !== null && activeId) useMarkWiselyStore.getState().setEditorValue(key, latest, activeId);
+      }
+      const current = useMarkWiselyStore.getState().getDocuments(key).find((document) => document.documentId === tab.id);
+      if (current && current.text !== current.savedText) await useMarkWiselyStore.getState().saveDocument(key, tab.id);
+      await useMarkWiselyStore.getState().closeDocument(key, tab.id);
+    }
+    return dirty;
+  };
+
+  const applyTabMenu = async (action: FileTabMenuAction) => {
+    if (!tabMenu) return;
+    const choice = fileTabsChosenByMenu(fileTabs, tabMenu.index, action);
+    setTabMenu(null);
+    if (action === "close" && choice.closing[0]) {
+      await closeFileTab(choice.closing[0]);
+      return;
+    }
+    if (choice.closing.length === 0) return;
+    try {
+      const dirty = await closeTabsWithoutFocus(choice.closing);
+      const active = dirty[0] ?? choice.active;
+      if (active) {
+        patchPreview((current) => ({ ...current, welcomeTool: null, activePath: active.path }));
+        if (active.kind === "editor") useEditorWiselyStore.getState().activate(target, active.id);
+        else if (active.kind === "markdown") useMarkWiselyStore.getState().activateDocument(key, active.id);
+      } else {
+        patchPreview((current) => ({ ...current, activePath: null, welcomeTool: null }));
+      }
+      if (dirty[0]) setPendingEditorCloseId(dirty[0].id);
     } catch (error) {
       useToastStore.getState().pushToast(error instanceof Error ? error.message : String(error), false);
     }
@@ -173,52 +274,107 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
     if (wasActive) showPathAfterClose({ kind: "editor", id, path: path ?? "", dirty: false });
   };
 
-  const previousEditorPathRef = useRef(activeEditorPath);
-  const previousMarkdownPathRef = useRef(markdownDocument?.path ?? null);
-  const previousEditorPathsRef = useRef(editorDocs.map((document) => document.path));
-  const previousMarkdownPathsRef = useRef(markdownDocuments.map((document) => document.path));
+  const followRef = useRef<Record<string, {
+    editor: string | null;
+    markdown: string | null;
+    editorPaths: string[];
+    markdownPaths: string[];
+  }>>({});
   useEffect(() => {
+    const markdownPath = markdownDocument?.path ?? null;
+    const editorPaths = editorDocs.map((document) => document.path);
+    const markdownPaths = markdownDocuments.map((document) => document.path);
+    const snapshot = {
+      editor: activeEditorPath,
+      markdown: markdownPath,
+      editorPaths,
+      markdownPaths,
+    };
+    const prev = followRef.current[key];
+    if (!prev) {
+      followRef.current[key] = snapshot;
+      return;
+    }
     const next = storePathToFollow({
       view: activePath ? view : "welcome",
       activeEditorPath,
-      activeMarkdownPath: markdownDocument?.path ?? null,
-      previousEditorPath: previousEditorPathRef.current,
-      previousMarkdownPath: previousMarkdownPathRef.current,
-      previousEditorPaths: previousEditorPathsRef.current,
-      previousMarkdownPaths: previousMarkdownPathsRef.current,
+      activeMarkdownPath: markdownPath,
+      previousEditorPath: prev.editor,
+      previousMarkdownPath: prev.markdown,
+      previousEditorPaths: prev.editorPaths,
+      previousMarkdownPaths: prev.markdownPaths,
     });
-    previousEditorPathRef.current = activeEditorPath;
-    previousMarkdownPathRef.current = markdownDocument?.path ?? null;
-    previousEditorPathsRef.current = editorDocs.map((document) => document.path);
-    previousMarkdownPathsRef.current = markdownDocuments.map((document) => document.path);
-    if (next && next !== activePath) setActivePath(next);
-  }, [activeEditorPath, activePath, editorDocs, markdownDocument?.path, markdownDocuments, view]);
+    followRef.current[key] = snapshot;
+    if (next && next !== activePath) {
+      const targetKey = key;
+      const seedPath = initialPreviewPath;
+      setPreviewMemories((current) => withFileWiselyPreviewMemory(current, targetKey, seedPath, (memory) => ({
+        ...memory,
+        activePath: next,
+      })));
+    }
+  }, [activeEditorPath, activePath, editorDocs, initialPreviewPath, key, markdownDocument?.path, markdownDocuments, view]);
 
   const openPath = async (path: string) => {
-    setWelcomeTool(null);
-    setActivePath(path);
-    const nextView = fileWiselyViewForPath(path);
+    const targetKey = key;
+    const openTarget = target;
+    const knownBytes = textBytesByPath[path];
+    setPreviewMemories((current) => withFileWiselyPreviewMemory(current, targetKey, initialPreviewPath, (memory) => ({
+      ...memory,
+      welcomeTool: null,
+    })));
+    let nextView = fileWiselyViewForPath(path, knownBytes);
+    if (nextView === "unsupported") {
+      const size = await probeFileWiselyBytes(openTarget, path);
+      if (size != null) {
+        setPreviewMemories((current) => withFileWiselyPreviewMemory(current, targetKey, null, (memory) => ({
+          ...memory,
+          textBytesByPath: { ...memory.textBytesByPath, [path]: size },
+        })));
+        nextView = fileWiselyViewForPath(path, size);
+      }
+    }
+    setPreviewMemories((current) => withFileWiselyPreviewMemory(current, targetKey, null, (memory) => ({
+      ...memory,
+      welcomeTool: null,
+      activePath: path,
+    })));
     if (nextView === "preview") {
       setPreviewTabsByTarget((current) => {
-        const existing = current[key] ?? [];
-        return existing.some((tab) => tab.path === path) ? current : { ...current, [key]: [...existing, { id: path, path }] };
+        const existing = current[targetKey] ?? [];
+        return existing.some((tab) => tab.path === path) ? current : { ...current, [targetKey]: [...existing, { id: path, path }] };
       });
     }
     if (nextView === "markdown") {
       await useMarkWiselyStore.getState().openDocument({
-        target,
-        sessionId: target.kind === "ssh" ? target.sessionId : undefined,
-        hostKey: target.kind === "local" ? "local" : target.sessionId,
+        target: openTarget,
+        sessionId: openTarget.kind === "ssh" ? openTarget.sessionId : undefined,
+        hostKey: openTarget.kind === "local" ? "local" : openTarget.sessionId,
         path,
       });
     } else if (nextView === "editor") {
-      await useEditorWiselyStore.getState().open(target, path);
-    } else if (nextView === "preview" && target.kind === "ssh") {
+      await useEditorWiselyStore.getState().open(openTarget, path);
+    } else if (nextView === "preview" && openTarget.kind === "ssh") {
       const store = usePreviewStore.getState();
-      await store.openPreview(target.sessionId, path);
-      usePreviewStore.getState().minimizePreview();
+      store.hostPreviewInFileWisely(openTarget.sessionId);
+      await store.openPreview(openTarget.sessionId, path);
     }
   };
+
+  useEffect(() => {
+    if (pendingOpenRevision === 0) return;
+    openQueue.current = openQueue.current.then(async () => {
+      let path = drainFileWiselyOpen();
+      while (path) {
+        try {
+          await openPath(path);
+        } catch {
+          /* The document stores report their own open errors. */
+        }
+        path = drainFileWiselyOpen();
+      }
+    }).catch(() => undefined);
+  }, [pendingOpenRevision]);
 
   const treeToggle = (
     <button
@@ -236,15 +392,17 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
     <DesktopAppWindow
       appId="filewisely"
       title={t("desktop.appFileWisely")}
+      leading={null}
       panelTestId="editorwisely-window"
       floatTestId="editorwisely-window-float"
       minimizeTestId="editorwisely-minimize"
       maximizeTestId="editorwisely-maximize"
       closeTestId="editorwisely-close"
       bodyClassName="filewisely-window"
-      showWindowTitle
+      headerStart={treeToggle}
+      headerLeadingActions={fileTabs.length ? <div className="editorwisely-tabs filewisely-document-tabs" role="tablist" data-testid="filewisely-document-tabs">{fileTabs.map((tab, index) => { const name = tab.path.split(/[\\/]/).pop() ?? tab.path; return <span className={`editorwisely-tab${activePath === tab.path ? " active" : ""}`} key={`${tab.kind}:${tab.id}`} onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); activateFileTab(tab); setTabMenu({ index, x: event.clientX, y: event.clientY }); }}><button type="button" role="tab" aria-selected={activePath === tab.path} title={name} onClick={() => activateFileTab(tab)}><LocalFsEntryIcon kind="file" name={name} /><span>{name}{tab.dirty ? " ●" : ""}</span></button><button type="button" aria-label={closeTabLabel(tab, name, t)} onClick={() => void closeFileTab(tab)}>×</button></span>; })}</div> : undefined}
       onCloseRequest={async () => {
-        const latestMarkdown = flushPreviewEditor(`markwisely-${key}`);
+        const latestMarkdown = readMarkdownDraft();
         if (latestMarkdown !== null) {
           const activeId = useMarkWiselyStore.getState().activeDocumentIds[key];
           if (activeId) useMarkWiselyStore.getState().setEditorValue(key, latestMarkdown, activeId);
@@ -264,9 +422,13 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
           const saved = useEditorWiselyStore.getState().docs[key]?.find((item) => item.id === document.id);
           if (saved && saved.text !== saved.savedText) return false;
         }
+        if (target.kind === "ssh") {
+          const store = usePreviewStore.getState();
+          for (const tab of previewTabs) await store.closeTab(previewTabId(target.sessionId, tab.path));
+          store.releasePreviewHost(target.sessionId);
+        }
         return true;
       }}
-      headerLeadingActions={fileTabs.length ? <div className="editorwisely-tabs filewisely-document-tabs" role="tablist" data-testid="filewisely-document-tabs">{fileTabs.map((tab) => { const name = tab.path.split(/[\\/]/).pop() ?? tab.path; return <span className={`editorwisely-tab${activePath === tab.path ? " active" : ""}`} key={`${tab.kind}:${tab.id}`}><button type="button" role="tab" aria-selected={activePath === tab.path} onClick={() => activateFileTab(tab)}>{name}{tab.dirty ? " ●" : ""}</button><button type="button" aria-label={closeTabLabel(tab, name, t)} onClick={() => void closeFileTab(tab)}>×</button></span>; })}</div> : undefined}
     >
       <div className="filewisely-workspace" data-testid="filewisely-workspace" ref={workspaceRef}>
         {treeOpen ? <EditorWiselyTree
@@ -276,8 +438,7 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
           width={treeWidth}
           requestedRoot={treeRootRequest}
           onChooseFolder={(currentRoot) => setTreeFolderPicker({ initialPath: currentRoot })}
-          headerLeading={treeToggle}
-        /> : treeToggle}
+        /> : null}
         {treeOpen ? <div
           className="filewisely-tree-resizer"
           role="separator"
@@ -293,10 +454,15 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
           {view === "welcome" ? <div className="filewisely-welcome" data-testid="filewisely-welcome"><MarkWiselyWindow target={target} sessionId={target.kind === "ssh" ? target.sessionId : undefined} hostKey={target.kind === "ssh" ? target.sessionId : "local"} embedded showTabs={false} onOpenFile={(path) => void openPath(path)} /></div> : null}
           {view === "editor" ? <EditorWiselyWindow target={target} embedded showTabs={false} /> : null}
           {view === "markdown" ? <MarkWiselyWindow target={target} sessionId={target.kind === "ssh" ? target.sessionId : undefined} hostKey={target.kind === "ssh" ? target.sessionId : "local"} embedded showTabs={false} onOpenFile={(path) => void openPath(path)} /> : null}
-          {view === "preview" && activePath?.toLowerCase().endsWith(".pdf") ? <div className="filewisely-native-pdf" data-testid="filewisely-native-pdf">{target.kind === "local" ? <NativePdfPreview path={activePath} fileName={activePath.split(/[\\/]/).pop() ?? activePath} /> : remotePreview?.loading ? <div role="status">{t("fileWisely.loadingPreview")}</div> : remotePreview?.error ? <div role="alert">{remotePreview.error}</div> : remotePreview?.data?.local_cache_path ? <NativePdfPreview path={remotePreview.data.local_cache_path} fileName={remotePreview.data.filename} /> : <div role="status">{t("fileWisely.waitingPreview")}</div>}</div> : null}
-          {view === "preview" && !activePath?.toLowerCase().endsWith(".pdf") ? <div className="filewisely-image-preview" data-testid="filewisely-image-preview">{target.kind === "local" ? <OfvReadonlyPreview path={activePath ?? ""} fileName={activePath?.split(/[\\/]/).pop() ?? ""} /> : remotePreview?.loading ? <div role="status">{t("fileWisely.loadingPreview")}</div> : remotePreview?.error ? <div role="alert">{remotePreview.error}</div> : remotePreview?.data?.local_cache_path ? <OfvReadonlyPreview path={remotePreview.data.local_cache_path} fileName={remotePreview.data.filename} /> : <div role="status">{t("fileWisely.waitingPreview")}</div>}</div> : null}
-          {view === "unsupported" ? <div className="filewisely-message" role="status">{t("fileWisely.unsupportedPreview")}</div> : null}
+          <FileWiselyKeptPreviews
+            paths={previewTabs.map((tab) => tab.path)}
+            activePath={activePath}
+            showPreviews={view === "preview"}
+            renderPath={(path, shown) => <FileWiselyKeptRemote target={target} path={path} shown={shown} />}
+          />
+          {view === "unsupported" ? <div className="empty-state filewisely-message" role="status">{t("fileWisely.unsupportedPreview")}</div> : null}
           {pendingEditorCloseId ? <div className="editorwisely-confirm" role="dialog" aria-modal="true"><p>{t("editor.unsavedClose")}</p><button type="button" onClick={() => setPendingEditorCloseId(null)}>{t("editor.cancel")}</button><button type="button" onClick={() => void resolveEditorClose(false)}>{t("editor.discard")}</button><button type="button" onClick={() => void resolveEditorClose(true)}>{t("editor.save")}</button></div> : null}
+          {tabMenu ? <TabContextMenu x={tabMenu.x} y={tabMenu.y} tabIndex={tabMenu.index} tabCount={fileTabs.length} onClose={() => setTabMenu(null)} onCloseTab={() => void applyTabMenu("close")} onCloseOthers={() => void applyTabMenu("others")} onCloseLeft={() => void applyTabMenu("left")} onCloseRight={() => void applyTabMenu("right")} onCloseAll={() => void applyTabMenu("all")} /> : null}
         </main>
         {treeFolderPicker ? <div className="markwisely-open-backdrop" data-testid="filewisely-tree-folder-backdrop">
           <MarkWiselyFilePicker

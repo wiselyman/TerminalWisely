@@ -57,11 +57,17 @@ const basenames: Record<string, string> = {
   ".editorconfig": "properties",
 };
 
-export function editorLanguageForPath(path: string): string {
+/** Language from the existing name table. Unknown names return null instead of a plain-text fallback. */
+export function recognizedEditorLanguage(path: string): string | null {
   const base = path.split(/[\\/]/).pop()?.toLowerCase() ?? "";
   const named = basenames[base];
   if (named) return named;
   if (base.startsWith("dockerfile.") || base.startsWith("containerfile.")) return "dockerfile";
   if (base.startsWith(".env.")) return "properties";
-  return modes[base.split(".").pop() ?? ""] ?? "text";
+  const extension = base.split(".").pop() ?? "";
+  return extension in modes ? modes[extension] : null;
+}
+
+export function editorLanguageForPath(path: string): string {
+  return recognizedEditorLanguage(path) ?? "text";
 }

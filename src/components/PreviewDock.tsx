@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { previewDockVisible } from "../lib/previewDock";
 import { isPreviewTabDirty, previewTabLabel } from "../stores/previewTypes";
 import {
   usePreviewStore,
@@ -14,10 +15,10 @@ export function PreviewDock({ sessionId }: PreviewDockProps) {
   const { t } = useTranslation("preview");
   const tabs = usePreviewTabsForSession(sessionId);
   const minimized = usePreviewStore((s) => s.minimized);
+  const hostedByFileWisely = usePreviewStore((s) => Boolean(s.hostedByFileWisely[sessionId]));
   const restorePreview = usePreviewStore((s) => s.restorePreview);
 
-  if (tabs.length === 0) return null;
-  if (!minimized) return null;
+  if (!previewDockVisible({ minimized, tabCount: tabs.length, hostedByFileWisely })) return null;
 
   return (
     <div className="preview-dock minimized">

@@ -3,8 +3,8 @@ import { Folder, FolderPlus, FilePlus2, ArrowLeft, ArrowUp, RefreshCw, Save, Pen
 import { useTranslation } from "react-i18next";
 import type { LocalFsEntry } from "../../types";
 import { formatAppError } from "../../lib/formatAppError";
+import { requestFileWiselyOpen } from "../../lib/fileWiselyOpen";
 import { useDesktopStore } from "../../stores/desktopStore";
-import { useEditorWiselyStore } from "../../stores/editorWiselyStore";
 import { useLocalFsStore, LOCAL_FS_SESSION_ID } from "../../stores/localFsStore";
 import { LocalFsTreeView } from "../LocalFsTreeView";
 import { LocalFsContentsView } from "../LocalFsContentsView";
@@ -40,7 +40,6 @@ function readLastLocalDirectory(): string | null {
 
 export function LocalDesktopFileManager() {
   const { t } = useTranslation(["tools", "common"]);
-  const openEditor = useEditorWiselyStore((s) => s.open);
   const launchApp = useDesktopStore((s) => s.launchApp);
   const fs = useLocalFsStore();
   const [roots, setRoots] = useState<string[]>([]);
@@ -59,9 +58,8 @@ export function LocalDesktopFileManager() {
   const [addressEditing, setAddressEditing] = useState(false);
   const [addressDraft, setAddressDraft] = useState("");
 
-  const openInEditorWisely = (filePath: string) => {
-    void openEditor({ kind: "local" }, filePath);
-    launchApp("filewisely");
+  const openInFileWisely = (filePath: string) => {
+    requestFileWiselyOpen(filePath);
   };
 
   useEffect(() => {
@@ -260,8 +258,8 @@ export function LocalDesktopFileManager() {
     onCutItems: () => fs.setClipboard({ sessionId: LOCAL_FS_SESSION_ID, op: "cut", paths: menuPaths(menu.entry) }),
     onPasteItems: () => { void pastePaths(menu.entry.kind === "directory" ? menu.entry.path : parentLocalPath(menu.entry.path)); },
     onDuplicate: () => { void duplicatePath(menu.entry); },
-    onPreview: () => openInEditorWisely(menu.entry.path),
-    onOpenEditor: () => openInEditorWisely(menu.entry.path),
+    onPreview: () => openInFileWisely(menu.entry.path),
+    onOpenEditor: () => openInFileWisely(menu.entry.path),
     onRunInTerminal: menu.entry.kind === "file" && isRunnableScriptPath(menu.entry.path, menu.entry.permissions, menu.shebang, isWindowsHost() ? "powershell" : "unix") ? () => { const command = buildRunScriptCommand(menu.entry.path, menu.entry.permissions, menu.shebang, isWindowsHost() ? "powershell" : "unix"); if (command) { launchApp("terminal"); queueLocalTerminalCommand(command); } } : undefined,
     onRename: () => runLocalMenuAction("rename"),
     onDelete: () => { void deletePaths(menuPaths(menu.entry)); },
@@ -322,14 +320,14 @@ export function LocalDesktopFileManager() {
           <LocalFsContentsView
             onEntryContextMenu={openEntryMenu}
             onBackgroundContextMenu={(event) => openBackgroundMenu(event, path)}
-            onOpenFile={(entry) => { setSelected(entry); openInEditorWisely(entry.path); }}
+            onOpenFile={(entry) => { setSelected(entry); openInFileWisely(entry.path); }}
             onMovePaths={(paths, dest) => { for (const source of paths) void moveLocalPath(source, dest).then(() => refresh(path)); }}
             entriesOverride={filter.trim() ? entries.filter((entry) => entry.name.toLowerCase().includes(filter.trim().toLowerCase())) : null}
             loadingOverride={loading}
             emptyLabel={filter.trim() ? t("find.empty") : t("localFs.empty")}
           />
         </div>
-        {selected?.kind === "file" ? <div className="local-desktop-files-selected-actions"><button type="button" data-testid="local-files-open-editorwisely" onClick={() => openInEditorWisely(selected.path)}>{t("editor.openWith")}</button></div> : null}
+        {selected?.kind === "file" ? <div className="local-desktop-files-selected-actions"><button type="button" data-testid="local-files-open-editorwisely" onClick={() => openInFileWisely(selected.path)}>{t("editor.openWith")}</button></div> : null}
         {text != null && selected ? (
           <section className="local-desktop-files-editor" aria-label={selected.name}>
             <header><strong>{selected.name}</strong><div>

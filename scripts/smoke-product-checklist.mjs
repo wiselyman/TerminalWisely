@@ -480,9 +480,11 @@ function readStyles() {
     lib.includes("tauri_plugin_single_instance::init") &&
     app.includes("tw://local-file-open") &&
     app.includes("openLocalFileInDesktop") &&
+    app.includes("requestFileWiselyOpen") &&
     !app.includes('setAppMaximized("editorwisely", true)') &&
-    app.includes('setAppMaximized("filewisely", true)') &&
-    app.includes("openDocument({")
+    !app.includes('setAppMaximized("filewisely", true)') &&
+    read("src/lib/fileWiselyOpen.ts").includes('launchApp("filewisely")') &&
+    read("src/components/desktop/FileWiselyWindow.tsx").includes("openDocument({")
   ) {
     pass("editorwisely.os-file-open", "plain text/Markdown associations + generic file queue + windowed local editor routing");
   } else {
@@ -503,10 +505,10 @@ function readStyles() {
     && tauri.app?.windows?.[0]?.title === "FileWisely"
     && enWelcome.productName === "FileWisely"
     && zhWelcome.productName === "全能文件台"
-    && enTools["desktop.appFileWisely"] === "FileWisely"
-    && zhTools["desktop.appFileWisely"] === "全能文件台";
-  if (brandingMatches) pass("app.filewisely-brand", "Package, Tauri bundle, window, and welcome UI use FileWisely");
-  else fail("app.filewisely-brand", "User-facing product names must consistently use FileWisely");
+    && enTools["desktop.appFileWisely"] === "Workbench"
+    && zhTools["desktop.appFileWisely"] === "工作台";
+  if (brandingMatches) pass("app.filewisely-brand", "Package, Tauri bundle, and welcome UI stay FileWisely; dock and window title say Workbench");
+  else fail("app.filewisely-brand", "Product bundle name must stay FileWisely and the dock/window label must be Workbench / 工作台");
 }
 
 // --- MarkWisely: local/remote Markdown workspace search ---

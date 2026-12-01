@@ -19,6 +19,7 @@
     "hooks:verify": "bash scripts/verify-git-authors.sh"
   },
   "dependencies": {
+    "@aiden0z/pptx-renderer": "^1.2.4",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.1",
     "@codemirror/lang-cpp": "^6.0.3",
@@ -43,6 +44,8 @@
     "@codemirror/view": "^6.43.15",
     "@fontsource/jetbrains-mono": "^5.2.8",
     "@fontsource/noto-sans-mono": "^5.2.10",
+    "@iconify-json/vscode-icons": "^1.2.102",
+    "@js-preview/excel": "^1.7.14",
     "@open-file-viewer/core": "^0.1.45",
     "@open-file-viewer/react": "^0.1.45",
     "@tauri-apps/api": "^2",
@@ -57,6 +60,7 @@
     "@xterm/addon-webgl": "^0.19.0",
     "@xterm/xterm": "^6.0.0",
     "docx": "^9.15.0",
+    "docx-preview": "^0.3.7",
     "highlight.js": "^11.11.1",
     "i18next": "^26.3.6",
     "lucide-react": "^0.468.0",
@@ -68,6 +72,7 @@
     "react-i18next": "^17.0.10",
     "simple-icons": "^16.22.0",
     "vditor": "^4.0.0",
+    "xlsx": "npm:@stackline/xlsx@^1.0.6",
     "zustand": "^5.0.14"
   },
   "devDependencies": {

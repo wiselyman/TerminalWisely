@@ -65,9 +65,8 @@ import { useLocalFsStore } from "./stores/localFsStore";
 import { useBrowserStore } from "./stores/browserStore";
 import { useDesktopStore } from "./stores/desktopStore";
 import { selectEntitySections, useEntityLayoutStore } from "./stores/entityLayoutStore";
-import { useMarkWiselyStore } from "./stores/markWiselyStore";
-import { useEditorWiselyStore } from "./stores/editorWiselyStore";
 import { createFileOpenDrain } from "./lib/markdownOpenQueue";
+import { requestFileWiselyOpen } from "./lib/fileWiselyOpen";
 import { openLocalFileInDesktop } from "./lib/localFileOpen";
 import { isSshDesktopTarget } from "./lib/desktopTarget";
 import { useToastStore } from "./stores/toastStore";
@@ -170,24 +169,8 @@ function App() {
             useSidebarViewStore.getState().setView("hosts");
             useDesktopStore.getState().openDesktopTarget({ kind: "local" });
           },
-          showMarkWisely: () => {
-            useDesktopStore.getState().launchApp("filewisely");
-            useDesktopStore.getState().setAppMaximized("filewisely", true);
-          },
-          openMarkdown: async (filePath) => {
-            try {
-              await useMarkWiselyStore.getState().openDocument({
-                target: { kind: "local" }, hostKey: "local", path: filePath,
-              });
-            } catch (error) {
-              pushToast(formatAppError(error), false);
-            }
-          },
-          showEditorWisely: () => {
-            useDesktopStore.getState().launchApp("filewisely");
-          },
-          openText: async (filePath) => {
-            await useEditorWiselyStore.getState().open({ kind: "local" }, filePath);
+          openInFileWisely: (filePath) => {
+            requestFileWiselyOpen(filePath);
           },
         });
       },
