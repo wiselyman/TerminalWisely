@@ -370,7 +370,7 @@ test.describe("FileWisely file tree", () => {
     await expect(treeFile(page, ".env.local")).toHaveCount(0);
   });
 
-  test("reports empty and unreadable folders under the folder itself", async ({ page }) => {
+  test("keeps empty folders quiet like Files and still reports unreadable folders", async ({ page }) => {
     await gotoApp(page);
     const api = await twE2e(page);
     await api.openHome();
@@ -384,7 +384,8 @@ test.describe("FileWisely file tree", () => {
     });
     const emptyItem = itemFor("empty-folder");
     await treeDirectory(page, "empty-folder").click();
-    await expect(emptyItem.getByRole("status")).toHaveText("Empty folder");
+    await expect(emptyItem.getByRole("status")).toHaveCount(0);
+    await expect(tree.getByText("Empty folder")).toHaveCount(0);
 
     const lockedItem = itemFor("locked-folder");
     await treeDirectory(page, "locked-folder").click();

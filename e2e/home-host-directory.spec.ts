@@ -38,11 +38,12 @@ test.describe("Home host directory", () => {
     await expectQuick(page.getByTestId("home-host-directory")).toBeVisible();
     await expectQuick(page.getByTestId("home-directory-button")).toBeVisible();
     await expectQuick(page.getByTestId("home-directory-tab")).toHaveCount(0);
-    await expectQuick(page.getByTestId("local-desktop-tab")).toBeVisible();
+    await expectQuick(page.getByTestId("local-desktop-button")).toBeVisible();
     await expectQuick(page.getByTestId("chrome-sidebar-views")).toBeHidden();
     await expectQuick(page.getByTestId("sidebar-view-hosts")).toHaveCount(0);
     await expectQuick(page.getByTestId("sidebar-view-home")).toHaveCount(0);
-    await expectQuick(page.locator(".tab-bar > .tab").first()).toHaveAttribute("data-testid", "local-desktop-tab");
+    await expectQuick(page.getByTestId("local-desktop-button")).toHaveClass(/chrome-home-button/);
+    await expectQuick(page.locator('.tab-bar > .tab[data-testid="local-desktop-button"]')).toHaveCount(0);
     await expectQuick(page.getByRole("heading", { name: "Hosts" })).toHaveCount(0);
     await expectQuick(page.getByText("Choose a computer to open its desktop workspace.")).toHaveCount(0);
     await expectQuick(page.getByTestId("home-local-host-card")).toHaveCount(0);
@@ -54,16 +55,19 @@ test.describe("Home host directory", () => {
     await expectQuick(page.getByTestId("local-fs-tool")).toHaveCount(0);
   });
 
-  test("Home groups have a distinct compact header and tighter vertical rhythm", async ({ page }) => {
+  test("Home groups keep a dense header row and tighter vertical rhythm", async ({ page }) => {
+    await expectQuick(page.locator(".home-host-directory-summary")).toBeVisible();
     const metrics = await page.evaluate(() => {
       const directory = document.querySelector<HTMLElement>(".home-host-directory");
       const section = document.querySelector<HTMLElement>(".home-host-section");
       const header = document.querySelector<HTMLElement>(".home-host-section-header");
+      const title = document.querySelector<HTMLElement>(".home-host-section-header h2");
       const card = document.querySelector<HTMLElement>(".home-host-card");
-      if (!directory || !section || !header || !card) return null;
+      if (!directory || !section || !header || !title || !card) return null;
       const directoryStyle = getComputedStyle(directory);
       const sectionStyle = getComputedStyle(section);
       const headerStyle = getComputedStyle(header);
+      const titleStyle = getComputedStyle(title);
       const cardStyle = getComputedStyle(card);
       return {
         directoryPadding: parseFloat(directoryStyle.paddingTop),
@@ -73,18 +77,23 @@ test.describe("Home host directory", () => {
         headerAccentWidth: parseFloat(headerStyle.borderLeftWidth),
         headerBackground: headerStyle.backgroundColor,
         sectionBackground: sectionStyle.backgroundColor,
+        titleFontSize: parseFloat(titleStyle.fontSize),
         cardHeight: card.getBoundingClientRect().height,
+        cardBackground: cardStyle.backgroundColor,
+        cardBackdrop: cardStyle.backdropFilter,
       };
     });
 
     expect(metrics).not.toBeNull();
-    expect(metrics!.headerAccentWidth).toBeGreaterThanOrEqual(3);
-    expect(metrics!.headerBackground).not.toBe(metrics!.sectionBackground);
+    expect(metrics!.headerAccentWidth).toBeLessThanOrEqual(1);
+    expect(metrics!.headerBackground).toBe(metrics!.sectionBackground);
+    expect(metrics!.titleFontSize).toBeLessThanOrEqual(14);
     expect(metrics!.directoryPadding).toBeLessThanOrEqual(24);
-    expect(metrics!.sectionGap).toBeLessThanOrEqual(14);
+    expect(metrics!.sectionGap).toBeLessThanOrEqual(16);
     expect(metrics!.sectionPadding).toBeLessThanOrEqual(12);
     expect(metrics!.headerHeight).toBeLessThanOrEqual(58);
     expect(metrics!.cardHeight).toBeLessThanOrEqual(84);
+    expect(metrics!.cardBackdrop).toBe("none");
   });
 
   test("Home offers New host before New group and opens the SSH create form", async ({ page }) => {
@@ -103,12 +112,13 @@ test.describe("Home host directory", () => {
     await expectQuick(page.locator(".connection-form input").first()).toBeVisible();
   });
 
-  test("Local Desktop is pinned first and opens without creating an SSH session", async ({ page }) => {
+  test("Local Desktop chrome button opens without creating an SSH session", async ({ page }) => {
     const api = await twE2e(page);
     const before = await api.getCreateSshCallCount();
-    await expectQuick(page.getByTestId("local-desktop-tab")).toBeVisible();
-    await expectQuick(page.getByTestId("local-desktop-tab").locator(".tab-close")).toHaveCount(0);
-    await page.getByTestId("local-desktop-tab").click();
+    await expectQuick(page.getByTestId("local-desktop-button")).toBeVisible();
+    await expectQuick(page.getByTestId("local-desktop-button")).toHaveClass(/chrome-home-button/);
+    await expectQuick(page.getByTestId("local-desktop-button").locator(".tab-close")).toHaveCount(0);
+    await page.getByTestId("local-desktop-button").click();
     await expectQuick(page.getByTestId("host-desktop-panel")).toBeVisible();
     await expectQuick(page.getByTestId("home-terminal-tab")).toHaveCount(0);
     await page.getByTestId("home-directory-button").click();
@@ -255,20 +265,24 @@ test.describe("Home host directory", () => {
     await expectQuick(page.getByTestId("home-directory-button")).toBeVisible();
   });
 
-  test("switches between Home, pinned Local Desktop, and SSH Desktop", async ({ page }) => {
-    await page.getByTestId("local-desktop-tab").click();
-    await expectQuick(page.getByRole("heading", { name: "This computer" })).toBeVisible();
+  test("switches between Home, Local Desktop chrome, and SSH Desktop tabs", async ({ page }) => {
+    await page.getByTestId("local-desktop-button").click();
+    await expectQuick(page.getByTestId("host-desktop-panel")).toBeVisible();
+    await expectQuick(page.getByTestId("host-desktop-dock")).toBeVisible();
+    await expectQuick(page.locator(".host-desktop-menubar")).toHaveCount(0);
     await page.getByTestId("home-directory-button").click();
     await expectQuick(page.getByTestId("home-host-directory")).toBeVisible();
     await page.getByTestId("home-host-card-e2e-conn-1").click();
     await expectQuick(page.getByTestId("host-desktop-panel")).toBeVisible();
+    await expectQuick(page.getByTestId("local-desktop-button")).toBeVisible();
     const workspaceTabs = await page.locator(".tab-bar > .tab").evaluateAll((items) =>
       items.map((item) => item.getAttribute("data-testid") ?? item.getAttribute("data-tab-kind")),
     );
-    expect(workspaceTabs[0]).toBe("local-desktop-tab");
-    expect(workspaceTabs.indexOf("local-desktop-tab")).toBeLessThan(workspaceTabs.indexOf("ssh"));
-    await page.getByTestId("local-desktop-tab").click();
-    await expectQuick(page.getByRole("heading", { name: "This computer" })).toBeVisible();
+    expect(workspaceTabs).not.toContain("local-desktop-button");
+    expect(workspaceTabs).toContain("ssh");
+    await page.getByTestId("local-desktop-button").click();
+    await expectQuick(page.getByTestId("host-desktop-panel")).toBeVisible();
+    await expectQuick(page.getByTestId("host-desktop-dock")).toBeVisible();
     await page.getByTestId("home-directory-button").click();
     await expectQuick(page.getByTestId("home-host-directory")).toBeVisible();
   });

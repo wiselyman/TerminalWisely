@@ -93,7 +93,9 @@ describe("FileWisely preview status chrome", () => {
     expect(fileWindow).toContain('className="empty-state filewisely-message"');
     expect(previewSource).toContain('className="empty-state"');
     expect(kindleSource).toContain('className="empty-state"');
-    expect(previewSource).toContain("fileWisely.waitingPreview");
+    expect(previewSource).toContain("fileWisely.loadingPreview");
+    expect(previewSource).not.toContain("fileWisely.waitingPreview");
+    expect(kindleSource).toContain("fileWisely.waitingPreview");
     expect(fileWindow).toContain("fileWisely.unsupportedPreview");
 
     const message = rule(windowCss, ".filewisely-content > .filewisely-message");
@@ -120,13 +122,60 @@ describe("maximized desktop fill", () => {
   });
 });
 
+describe("Home host directory chrome", () => {
+  const homeCss = readFileSync(resolve(root, "src/styles/home.css"), "utf8");
+  const homeDirectory = readFileSync(
+    resolve(root, "src/components/home/HomeHostDirectory.tsx"),
+    "utf8",
+  );
+
+  it("keeps group headers as dense rows instead of a full-width muted band", () => {
+    expect(homeCss.replace(/\s+/g, "")).not.toMatch(/\.home-host-section-header\{[^}]*accent-muted/);
+    expect(homeCss.replace(/\s+/g, "")).not.toMatch(/\.home-host-section-header\{[^}]*border-left:4px/);
+    const title = rule(homeCss, ".home-host-section-header h2");
+    expect(title).toContain("var(--tw-font-dense)");
+    expect(title).not.toContain("1.15rem");
+  });
+
+  it("keeps host cards flat instead of glass with floating shadow", () => {
+    const card = rule(homeCss, ".home-host-card");
+    expect(card).toContain("background: var(--tw-surface)");
+    expect(card).not.toContain("var(--tw-glass)");
+    expect(card).not.toContain("backdrop-filter");
+    expect(card).not.toContain("0 8px 22px");
+    expect(homeCss).toMatch(/\.home-host-card:hover[^}]*var\(--tw-accent-emphasis\)/);
+    expect(homeCss.replace(/\s+/g, "")).not.toMatch(/\.home-host-card:hover[^}]*translateY/);
+  });
+
+  it("uses a dashed empty-state drop zone for empty groups", () => {
+    expect(homeDirectory).toContain("empty-state home-host-section-empty");
+    const empty = rule(homeCss, ".home-host-section-empty");
+    expect(empty).toMatch(/border:\s*1px dashed/);
+    expect(empty).toMatch(/min-height:\s*56px/);
+  });
+
+  it("summarises the saved host total in the toolbar", () => {
+    expect(homeDirectory).toContain("home-host-directory-summary");
+    expect(homeDirectory).toContain("homeDirectoryHostCount");
+  });
+
+  it("keeps the light canvas below glare level with cards on white", () => {
+    const tokens = readFileSync(resolve(root, "src/styles/tokens.css"), "utf8");
+    expect(tokens).toMatch(/\[data-theme="light"\][\s\S]*--tw-canvas:\s*#e6e9ec/);
+    expect(tokens).toMatch(/\[data-theme="light"\][\s\S]*--tw-bg:\s*#f1f2f4/);
+    expect(tokens).toMatch(/\[data-theme="light"\][\s\S]*--tw-surface:\s*#ffffff/);
+    expect(tokens).toMatch(/\[data-theme="light"\][\s\S]*--tw-border:\s*#c3c8cd/);
+    expect(tokens).toMatch(/--tw-canvas:\s*#12151b/);
+  });
+});
+
 describe("desktop floating window radius", () => {
   const desktopCss = readFileSync(resolve(root, "src/styles/desktop.css"), "utf8");
   const filesCss = readFileSync(resolve(root, "src/styles/files.css"), "utf8");
 
   it("keeps floating host windows rounded and only squares maximized ones", () => {
     const floatBase = rule(filesCss, ".preview-float-window");
-    expect(floatBase).toMatch(/border-radius:\s*(12px|var\(--tw-radius-lg\))/);
+    expect(floatBase).toMatch(/border-radius:\s*(12px|14px|var\(--tw-radius-lg\)|var\(--tw-radius-xl\))/);
 
     expect(desktopCss).toMatch(
       /\.host-desktop-surface\s+\.desktop-app-float\s+\.preview-float-window\s*,\s*\.host-desktop-surface\s+\.desktop-app-float\.is-maximized\s+\.preview-float-window\s*\{\s*width:\s*100%;\s*height:\s*100%;\s*max-width:\s*none;\s*max-height:\s*none;\s*min-width:\s*0;\s*min-height:\s*0;\s*\}/,

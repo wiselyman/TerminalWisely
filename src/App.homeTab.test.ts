@@ -11,11 +11,12 @@ const toolsZh = JSON.parse(readFileSync(join(dir, "i18n/locales/zh-CN/tools.json
 const toolsEn = JSON.parse(readFileSync(join(dir, "i18n/locales/en/tools.json"), "utf8")) as Record<string, string>;
 
 describe("App Home navigation", () => {
-  it("renders Home as an icon button and Local Desktop before SSH tabs", () => {
+  it("renders Home and Local Desktop as chrome buttons before SSH tabs", () => {
     expect(app).toContain('data-testid="home-directory-button"');
     expect(app).not.toContain('data-testid="home-directory-tab"');
-    expect(app.indexOf('data-testid="local-desktop-tab"')).toBeLessThan(app.indexOf("{tabs.map((tab)"));
-    expect(app).toContain('data-testid="local-desktop-tab"');
+    expect(app).toContain('data-testid="local-desktop-button"');
+    expect(app).not.toContain('data-testid="local-desktop-tab"');
+    expect(app.indexOf('data-testid="local-desktop-button"')).toBeLessThan(app.indexOf("{tabs.map((tab)"));
     expect(app).not.toContain('data-testid="sidebar-view-home"');
     expect(app).not.toContain('data-testid="sidebar-view-hosts"');
     expect(app).not.toContain('data-testid="sidebar-view-k8s"');
@@ -75,5 +76,17 @@ describe("Home local terminal tabs", () => {
     expect(app).not.toContain("closeHomeTerminalTab");
     expect(app).toContain('collapsed={true}');
     expect(app).toContain("openNewRemoteRef.current()");
+  });
+
+  it("marks Local Desktop with the local OS icon in Home-style chrome", () => {
+    const localStart = app.lastIndexOf("<button", app.indexOf('data-testid="local-desktop-button"'));
+    const localSection = app.slice(localStart, app.indexOf("{tabs.map((tab)"));
+    expect(localSection).toContain("chrome-home-button");
+    expect(localSection).toContain("<ServerOsIcon");
+    expect(localSection).toContain("localOsId()");
+    expect(localSection).not.toContain("<SystemInfoIcon");
+    expect(localSection).not.toContain('className="tab');
+    expect(localSection).not.toContain("is-icon-only");
+    expect(localSection).not.toContain("tab-curve");
   });
 });

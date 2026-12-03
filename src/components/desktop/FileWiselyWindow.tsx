@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { flushSync } from "react-dom";
 import { PanelLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { DesktopTarget } from "../../lib/desktopTarget";
 import { desktopTargetKey } from "../../lib/desktopTarget";
 import { drainFileWiselyOpen, peekFileWiselyOpenRevision, subscribeFileWiselyOpen } from "../../lib/fileWiselyOpen";
+import { extensionOfPath, previewKindFromExtension } from "../../lib/fileType";
 import { fileWiselyViewForPath } from "../../lib/fileWiselyRouting";
 import { fileWiselyPreviewBase, fileWiselyRemoteTab, withFileWiselyPreviewMemory, type FileWiselyPreviewMemories } from "../../lib/fileWiselyPreviewSlot";
+import { needsFileWiselyRemotePreview } from "../../lib/fileWiselyRemotePreview";
+import { isBinaryPreviewTooLarge } from "../../lib/fileWiselyPreviewLimit";
 import { probeFileWiselyBytes } from "../../lib/fileWiselySize";
 import { fileTabsChosenByMenu, mergeFileWiselyTabs, nextActivePathAfterClose, storePathToFollow, type FileTabMenuAction, type FileWiselyTab } from "../../lib/fileWiselyTabs";
 import { TREE_DEFAULT_WIDTH, clampTreeWidth } from "../../lib/fileWiselyTree";
@@ -15,6 +19,7 @@ import { previewTabId } from "../../stores/previewTypes";
 import { usePreviewStore } from "../../stores/previewStore";
 import { TabContextMenu } from "../TabContextMenu";
 import { LocalFsEntryIcon } from "../LocalFsIcons";
+import { PdfOpeningStatus } from "../preview/PdfOpeningStatus";
 import { DesktopAppWindow } from "./DesktopAppWindow";
 import { EditorWiselyTree, type TreeRootRequest } from "./EditorWiselyTree";
 import { EditorWiselyWindow } from "./EditorWiselyWindow";
@@ -22,6 +27,7 @@ import { MarkWiselyFilePicker } from "./MarkWiselyFilePicker";
 import { MarkWiselyWindow } from "./MarkWiselyWindow";
 import { FileWiselyDocumentPreview } from "./FileWiselyDocumentPreview";
 import { FileWiselyKeptPreviews } from "./FileWiselyKeptPreviews";
+import { nextWarmPdfPaths } from "../../lib/fileWiselyOfficeKeep";
 import { closePreviewSession, previewByteCacheKey } from "../../lib/previewByteCache";
 import { flushPreviewEditor } from "../../lib/previewEditorFlush";
 import { useToastStore } from "../../stores/toastStore";
@@ -40,7 +46,19 @@ function closeTabLabel(tab: FileWiselyTab, name: string, translate: (key: string
   return translate("fileWisely.closePreview", { name });
 }
 
-function FileWiselyKeptRemote({ target, path, shown }: { target: DesktopTarget; path: string; shown: boolean }) {
+function FileWiselyKeptRemote({
+  target,
+  path,
+  sizeBytes = null,
+  shown,
+  onPdfEngineReady,
+}: {
+  target: DesktopTarget;
+  path: string;
+  sizeBytes?: number | null;
+  shown: boolean;
+  onPdfEngineReady?: (path: string) => void;
+}) {
   const remote = usePreviewStore((state) => (
     target.kind === "ssh" ? fileWiselyRemoteTab(state.tabs, target.sessionId, path) : null
   ));
@@ -48,7 +66,9 @@ function FileWiselyKeptRemote({ target, path, shown }: { target: DesktopTarget; 
     <FileWiselyDocumentPreview
       target={target}
       path={path}
+      sizeBytes={sizeBytes}
       shown={shown}
+      onPdfEngineReady={onPdfEngineReady ? () => onPdfEngineReady(path) : undefined}
       remote={target.kind === "ssh" ? { loading: Boolean(remote?.loading), error: remote?.error ?? null, cachePath: remote?.data?.local_cache_path ?? null } : null}
     />
   );
@@ -66,6 +86,7 @@ function readStoredTreeWidth(): number {
 /** Unified file workspace that routes into the existing editor document stores. */
 export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
   const { t } = useTranslation("tools");
+  const { t: tp } = useTranslation("preview");
   const key = desktopTargetKey(target);
   const editorDocs = useEditorWiselyStore((state) => state.docs[key] ?? EMPTY_EDITOR_DOCUMENTS);
   const editorActiveId = useEditorWiselyStore((state) => state.active[key] ?? null);
@@ -93,10 +114,16 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
   const [treeRootRequest, setTreeRootRequest] = useState<TreeRootRequest | null>(null);
   const [previewTabsByTarget, setPreviewTabsByTarget] = useState<Record<string, PreviewTab[]>>({});
   const [tabMenu, setTabMenu] = useState<{ index: number; x: number; y: number } | null>(null);
+  const [warmPdfPaths, setWarmPdfPaths] = useState<string[]>([]);
+  const [openingPdfPath, setOpeningPdfPath] = useState<string | null>(null);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const previewTabs = previewTabsByTarget[key] ?? [];
   const pendingOpenRevision = useSyncExternalStore(subscribeFileWiselyOpen, peekFileWiselyOpenRevision, () => 0);
   const openQueue = useRef(Promise.resolve());
+
+  useEffect(() => {
+    setWarmPdfPaths((current) => nextWarmPdfPaths(current, activePath));
+  }, [activePath]);
 
   const applyTreeWidth = (width: number) => {
     const next = clampTreeWidth(width, workspaceRef.current?.clientWidth ?? Number.POSITIVE_INFINITY);
@@ -137,10 +164,42 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
     previewTabs.map((tab) => ({ id: tab.id, path: tab.path, dirty: false })),
   );
 
+  const ensureRemotePreview = async (path: string) => {
+    if (target.kind !== "ssh") return;
+    const store = usePreviewStore.getState();
+    if (store.sudoPrompt?.sessionId === target.sessionId && store.sudoPrompt?.path === path) return;
+    const remote = fileWiselyRemoteTab(store.tabs, target.sessionId, path);
+    const remoteState = remote
+      ? {
+          loading: Boolean(remote.loading),
+          error: remote.error ?? null,
+          cachePath: remote.data?.local_cache_path ?? null,
+        }
+      : null;
+    if (!needsFileWiselyRemotePreview(remoteState)) return;
+    store.hostPreviewInFileWisely(target.sessionId);
+    await store.openPreview(target.sessionId, path, undefined, textBytesByPath[path]);
+    const afterState = usePreviewStore.getState();
+    const after = fileWiselyRemoteTab(afterState.tabs, target.sessionId, path);
+    const sudoPending = afterState.sudoPrompt?.sessionId === target.sessionId && afterState.sudoPrompt?.path === path;
+    // Rejected opens remove the store tab; keep Workbench tabs that still carry an error/sudo state.
+    if (!after && !sudoPending) {
+      setPreviewTabsByTarget((current) => ({
+        ...current,
+        [key]: (current[key] ?? []).filter((tab) => tab.path !== path),
+      }));
+      patchPreview((memory) => ({
+        ...memory,
+        activePath: memory.activePath === path ? null : memory.activePath,
+      }));
+    }
+  };
+
   const activateFileTab = (tab: FileWiselyTab) => {
     patchPreview((current) => ({ ...current, welcomeTool: null, activePath: tab.path }));
     if (tab.kind === "editor") useEditorWiselyStore.getState().activate(target, tab.id);
     else if (tab.kind === "markdown") useMarkWiselyStore.getState().activateDocument(key, tab.id);
+    else if (tab.kind === "preview" && target.kind === "ssh") void ensureRemotePreview(tab.path);
   };
 
   const showPathAfterClose = (tab: FileWiselyTab) => {
@@ -319,32 +378,101 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
     const targetKey = key;
     const openTarget = target;
     const knownBytes = textBytesByPath[path];
-    setPreviewMemories((current) => withFileWiselyPreviewMemory(current, targetKey, initialPreviewPath, (memory) => ({
-      ...memory,
-      welcomeTool: null,
-    })));
     let nextView = fileWiselyViewForPath(path, knownBytes);
+    const isPdf = extensionOfPath(path) === "pdf";
+
+    const activate = (view: typeof nextView, sizeBytes?: number | null) => {
+      setPreviewMemories((current) => withFileWiselyPreviewMemory(current, targetKey, null, (memory) => ({
+        ...memory,
+        welcomeTool: null,
+        activePath: path,
+        textBytesByPath: sizeBytes == null
+          ? memory.textBytesByPath
+          : { ...memory.textBytesByPath, [path]: sizeBytes },
+      })));
+      if (view === "preview") {
+        setPreviewTabsByTarget((current) => {
+          const existing = current[targetKey] ?? [];
+          return existing.some((tab) => tab.path === path)
+            ? current
+            : { ...current, [targetKey]: [...existing, { id: path, path }] };
+        });
+      }
+    };
+
+    // Force the click frame to paint tab + opening status before any await / heavy work.
+    if (nextView !== "unsupported") {
+      flushSync(() => {
+        if (isPdf) {
+          const tabExists = (previewTabsByTarget[targetKey] ?? []).some((tab) => tab.path === path);
+          setOpeningPdfPath(tabExists ? null : path);
+        }
+        activate(nextView);
+      });
+    }
+
     if (nextView === "unsupported") {
       const size = await probeFileWiselyBytes(openTarget, path);
       if (size != null) {
-        setPreviewMemories((current) => withFileWiselyPreviewMemory(current, targetKey, null, (memory) => ({
-          ...memory,
-          textBytesByPath: { ...memory.textBytesByPath, [path]: size },
-        })));
         nextView = fileWiselyViewForPath(path, size);
+        flushSync(() => {
+          if (extensionOfPath(path) === "pdf") {
+            const tabExists = (previewTabsByTarget[targetKey] ?? []).some((tab) => tab.path === path);
+            setOpeningPdfPath(tabExists ? null : path);
+          }
+          activate(nextView, size);
+        });
+      } else {
+        activate("unsupported");
       }
     }
-    setPreviewMemories((current) => withFileWiselyPreviewMemory(current, targetKey, null, (memory) => ({
-      ...memory,
-      welcomeTool: null,
-      activePath: path,
-    })));
+
     if (nextView === "preview") {
-      setPreviewTabsByTarget((current) => {
-        const existing = current[targetKey] ?? [];
-        return existing.some((tab) => tab.path === path) ? current : { ...current, [targetKey]: [...existing, { id: path, path }] };
-      });
+      let size: number | null = textBytesByPath[path] ?? knownBytes ?? null;
+      if (size == null) {
+        size = await probeFileWiselyBytes(openTarget, path);
+        if (size != null) {
+          flushSync(() => activate(nextView, size));
+        }
+      }
+      if (isBinaryPreviewTooLarge(path, size)) {
+        setOpeningPdfPath((current) => (current === path ? null : current));
+        if (openTarget.kind === "ssh") {
+          const store = usePreviewStore.getState();
+          store.hostPreviewInFileWisely(openTarget.sessionId);
+          await store.openPreview(openTarget.sessionId, path, undefined, size ?? undefined);
+        }
+        return;
+      }
+      if (openTarget.kind === "ssh") {
+        const store = usePreviewStore.getState();
+        store.hostPreviewInFileWisely(openTarget.sessionId);
+        await store.openPreview(openTarget.sessionId, path, undefined, size ?? undefined);
+        const afterState = usePreviewStore.getState();
+        const after = fileWiselyRemoteTab(afterState.tabs, openTarget.sessionId, path);
+        const sudoPending = afterState.sudoPrompt?.sessionId === openTarget.sessionId && afterState.sudoPrompt?.path === path;
+        // Unsupported rejects remove the store tab; keep Workbench tabs that still carry an error/sudo state.
+        if (!after && !sudoPending) {
+          setPreviewTabsByTarget((current) => ({
+            ...current,
+            [targetKey]: (current[targetKey] ?? []).filter((tab) => tab.path !== path),
+          }));
+          patchPreview((memory) => ({
+            ...memory,
+            activePath: memory.activePath === path ? null : memory.activePath,
+          }));
+        }
+        if (extensionOfPath(path) !== "pdf") {
+          setOpeningPdfPath((current) => (current === path ? null : current));
+        }
+        return;
+      }
+      if (extensionOfPath(path) !== "pdf") {
+        setOpeningPdfPath((current) => (current === path ? null : current));
+      }
+      return;
     }
+
     if (nextView === "markdown") {
       await useMarkWiselyStore.getState().openDocument({
         target: openTarget,
@@ -352,12 +480,10 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
         hostKey: openTarget.kind === "local" ? "local" : openTarget.sessionId,
         path,
       });
+      setOpeningPdfPath((current) => (current === path ? null : current));
     } else if (nextView === "editor") {
       await useEditorWiselyStore.getState().open(openTarget, path);
-    } else if (nextView === "preview" && openTarget.kind === "ssh") {
-      const store = usePreviewStore.getState();
-      store.hostPreviewInFileWisely(openTarget.sessionId);
-      await store.openPreview(openTarget.sessionId, path);
+      setOpeningPdfPath((current) => (current === path ? null : current));
     }
   };
 
@@ -434,6 +560,12 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
         {treeOpen ? <EditorWiselyTree
           target={target}
           activePath={activePath}
+          onOpenIntent={(path) => {
+            const kind = previewKindFromExtension(extensionOfPath(path));
+            if (kind === "pdf" || kind === "archive" || kind === "image" || kind === "office" || kind === "book") {
+              flushSync(() => setOpeningPdfPath(path));
+            }
+          }}
           onOpen={(path) => void openPath(path)}
           width={treeWidth}
           requestedRoot={treeRootRequest}
@@ -458,8 +590,26 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
             paths={previewTabs.map((tab) => tab.path)}
             activePath={activePath}
             showPreviews={view === "preview"}
-            renderPath={(path, shown) => <FileWiselyKeptRemote target={target} path={path} shown={shown} />}
+            warmPdfPaths={warmPdfPaths}
+            renderPath={(path, shown) => (
+              <FileWiselyKeptRemote
+                target={target}
+                path={path}
+                sizeBytes={textBytesByPath[path] ?? null}
+                shown={shown}
+                onPdfEngineReady={(readyPath) => {
+                  setOpeningPdfPath((current) => (current === readyPath ? null : current));
+                }}
+              />
+            )}
           />
+          {openingPdfPath ? (
+            <div className="filewisely-pdf-opening-shell" data-testid="filewisely-pdf-opening-shell">
+              <PdfOpeningStatus
+                label={extensionOfPath(openingPdfPath) === "pdf" ? tp("openingPdf") : t("fileWisely.loadingPreview")}
+              />
+            </div>
+          ) : null}
           {view === "unsupported" ? <div className="empty-state filewisely-message" role="status">{t("fileWisely.unsupportedPreview")}</div> : null}
           {pendingEditorCloseId ? <div className="editorwisely-confirm" role="dialog" aria-modal="true"><p>{t("editor.unsavedClose")}</p><button type="button" onClick={() => setPendingEditorCloseId(null)}>{t("editor.cancel")}</button><button type="button" onClick={() => void resolveEditorClose(false)}>{t("editor.discard")}</button><button type="button" onClick={() => void resolveEditorClose(true)}>{t("editor.save")}</button></div> : null}
           {tabMenu ? <TabContextMenu x={tabMenu.x} y={tabMenu.y} tabIndex={tabMenu.index} tabCount={fileTabs.length} onClose={() => setTabMenu(null)} onCloseTab={() => void applyTabMenu("close")} onCloseOthers={() => void applyTabMenu("others")} onCloseLeft={() => void applyTabMenu("left")} onCloseRight={() => void applyTabMenu("right")} onCloseAll={() => void applyTabMenu("all")} /> : null}

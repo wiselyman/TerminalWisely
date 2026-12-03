@@ -57,6 +57,8 @@
   "minimizeToDock": "最小化到标签栏",
   "closeFileTitle": "关闭 MarkWisely",
   "opening": "正在打开文件…",
+  "openingPdf": "正在打开 PDF…",
+  "loadingPreview": "正在加载预览…",
   "statusUnsaved": "未保存",
   "statusTruncated": "内容已截断",
   "statusNeedsSudo": "需要 sudo",

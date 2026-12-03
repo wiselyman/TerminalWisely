@@ -22,6 +22,8 @@ type Props = {
   target: DesktopTarget;
   activePath: string | null;
   onOpen: (path: string) => void;
+  /** Synchronous click-frame hook so Workbench can paint opening feedback before async open. */
+  onOpenIntent?: (path: string) => void;
   width?: number;
   requestedRoot?: TreeRootRequest | null;
   onChooseFolder?: (currentRoot: string | null) => void;
@@ -51,7 +53,7 @@ function findDirectory(entries: LocalFsEntry[], name: string) {
     ?? directories.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
 }
 
-export function EditorWiselyTree({ target, activePath, onOpen, width, requestedRoot, onChooseFolder, headerLeading }: Props) {
+export function EditorWiselyTree({ target, activePath, onOpen, onOpenIntent, width, requestedRoot, onChooseFolder, headerLeading }: Props) {
   const { t } = useTranslation("tools");
   const targetKey = desktopTargetKey(target);
   const sessionId = target.kind === "ssh" ? target.sessionId : null;
@@ -286,7 +288,7 @@ export function EditorWiselyTree({ target, activePath, onOpen, width, requestedR
     const style = { paddingLeft: `${14 + depth * 14}px` };
     if (errorsByPath[path]) return <div className="editorwisely-tree-message" style={style} role="alert">{errorsByPath[path]}</div>;
     if (loading.includes(path)) return <div className="editorwisely-tree-message" style={style} role="status">{t("editor.loading")}</div>;
-    if (entriesByPath[path]?.length === 0) return <div className="editorwisely-tree-message" style={style} role="status">{t("localFs.empty")}</div>;
+    // Match Files tree: expanded empty folders stay quiet (no "Empty folder" placeholder).
     return null;
   };
 
@@ -301,7 +303,14 @@ export function EditorWiselyTree({ target, activePath, onOpen, width, requestedR
         title={entry.path}
         aria-expanded={isDirectory ? isExpanded : undefined}
         data-testid={isDirectory ? "editorwisely-tree-directory" : "editorwisely-tree-file"}
-        onClick={() => isDirectory ? toggleDirectory(entry) : onOpen(entry.path)}
+        onClick={() => {
+          if (isDirectory) {
+            toggleDirectory(entry);
+            return;
+          }
+          onOpenIntent?.(entry.path);
+          onOpen(entry.path);
+        }}
       >
         {isDirectory ? isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} /> : <LocalFsEntryIcon kind="file" name={entry.name} />}
         {isDirectory ? <Folder size={14} /> : null}

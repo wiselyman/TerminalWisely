@@ -15,6 +15,7 @@ export default defineConfig(async () => ({
     ? {
         alias: {
           "@tauri-apps/api/core": path.resolve(__dirname, "src/e2e/tauriCoreMock.ts"),
+          "@tauri-apps/api/webview": path.resolve(__dirname, "src/e2e/tauriWebviewMock.ts"),
           "@tauri-apps/api/window": path.resolve(__dirname, "src/e2e/tauriWindowMock.ts"),
           "@tauri-apps/api/event": path.resolve(__dirname, "src/e2e/tauriEventMock.ts"),
         },

@@ -67,6 +67,8 @@ export function HomeHostDirectory({
   return (
     <main className="home-host-directory" data-testid="home-host-directory" ref={listRef}>
       <div className="home-host-directory-toolbar">
+        <span className="home-host-directory-summary">{t("homeDirectoryHostCount", { count: savedConnections.length })}</span>
+        <div className="home-host-directory-actions">
         <button type="button" className="home-host-add-host" data-testid="home-add-host" onClick={onAddHost}>
           <Plus size={16} aria-hidden="true" />
           {t("entityAddHost")}
@@ -75,6 +77,7 @@ export function HomeHostDirectory({
           <FolderPlus size={16} aria-hidden="true" />
           {t("entityAddGroup")}
         </button>
+        </div>
       </div>
       {loading ? <p className="home-host-directory-loading">{t("homeDirectoryLoading")}</p> : null}
 
@@ -144,7 +147,7 @@ export function HomeHostDirectory({
                 </div>
               </div>
             )) : (
-              <p className="home-host-section-empty">{t("homeDirectoryEmptyGroup")}</p>
+              <p className="empty-state home-host-section-empty">{t("homeDirectoryEmptyGroup")}</p>
             )}
           </div>
         </section>

@@ -79,8 +79,7 @@ import {
   TabHomeIcon,
   ChromePlusIcon,
 } from "./components/SidebarIcons";
-import { SystemInfoIcon } from "./components/WorkspaceToolIcons";
-import { getPlatformShellClass, isMacHost } from "./lib/hostOs";
+import { getPlatformShellClass, isMacHost, localOsId } from "./lib/hostOs";
 import { isTauriRuntime } from "./lib/isTauri";
 import { showManualUpdateCheckResult } from "./lib/updateCheckFeedback";
 import { useAppUpdateStore } from "./stores/appUpdateStore";
@@ -915,27 +914,23 @@ function App() {
                 >
                   <TabHomeIcon />
                 </button>
-                {homeDesktopTabs.map((tab) => {
-                  const active = homeOpen && !homeDirectoryOpen && tab.id === activeHomeDesktopTabId;
-                  return (
-                    <div
-                      key={tab.id}
-                      className={`tab${active ? " active" : ""}`}
-                      data-testid="local-desktop-tab"
-                      data-desktop-tab-id={tab.id}
-                      onClick={() => {
-                        useSessionStore.getState().activateHome();
-                        closeDesktopRemembering();
-                        useManagedEntityStore.getState().activateHomeDesktopTab(tab.id);
-                        useDesktopStore.getState().openDesktopTarget({ kind: "local" });
-                      }}
-                    >
-                      {active ? <><span className="tab-curve tab-curve-start" aria-hidden="true" /><span className="tab-curve tab-curve-end" aria-hidden="true" /></> : null}
-                      <span className="tab-kind desktop-tab-icon"><SystemInfoIcon /></span>
-                      <span className="tab-title" title={tab.title}>{tab.title}</span>
-                    </div>
-                  );
-                })}
+                <button
+                  type="button"
+                  className={`chrome-home-button${homeOpen && !homeDirectoryOpen ? " active" : ""}`}
+                  data-testid="local-desktop-button"
+                  data-desktop-tab-id={activeHomeDesktopTabId}
+                  aria-label={homeDesktopTabs[0]?.title ?? "Local Desktop"}
+                  aria-pressed={homeOpen && !homeDirectoryOpen}
+                  title={homeDesktopTabs[0]?.title ?? "Local Desktop"}
+                  onClick={() => {
+                    useSessionStore.getState().activateHome();
+                    closeDesktopRemembering();
+                    useManagedEntityStore.getState().activateHomeDesktopTab(activeHomeDesktopTabId ?? "local-desktop");
+                    useDesktopStore.getState().openDesktopTarget({ kind: "local" });
+                  }}
+                >
+                  <ServerOsIcon osId={localOsId()} size={16} showTitle={false} />
+                </button>
                 {tabs.map((tab) => {
             const tabConnecting = (tab.connectionStatus ?? "ready") === "connecting";
             const tabOs = resolveSessionOsProfile(tab, savedConnections);

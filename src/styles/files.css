@@ -26,12 +26,11 @@
   max-height: calc(100vh - 48px);
   min-width: 520px;
   min-height: 360px;
-  border: 1px solid var(--tw-accent-emphasis);
-  border-radius: var(--tw-radius-lg);
-  background: var(--tw-bg);
-  box-shadow:
-    0 0 0 1px rgba(56, 139, 253, 0.25),
-    0 28px 80px rgba(0, 0, 0, 0.55);
+  border: 1px solid var(--tw-glass-border);
+  border-radius: var(--tw-radius-xl);
+  background: var(--tw-glass);
+  backdrop-filter: blur(var(--tw-chrome-blur)) saturate(1.35);
+  box-shadow: var(--tw-elevated-shadow);
   overflow: hidden;
 }
 
@@ -1189,7 +1188,8 @@ body.preview-float-resizing {
   min-height: 36px;
   height: 36px;
   padding-inline: 10px;
-  background: var(--tw-surface-2);
+  background: var(--tw-titlebar-bg);
+  border-bottom-color: var(--tw-glass-border);
 }
 
 .desktop-app-window-head.has-visible-title .desktop-app-window-title {
@@ -1203,7 +1203,8 @@ body.preview-float-resizing {
 .local-desktop-files-toolbar {
   gap: 6px;
   padding: 8px 10px;
-  background: var(--tw-surface-2);
+  background: var(--tw-titlebar-bg);
+  border-bottom: 1px solid var(--tw-glass-border);
 }
 
 .local-fs-tool-group {

@@ -380,12 +380,14 @@
   font: 13px/1.55 var(--tw-mono-font, ui-monospace, monospace);
 }
 
+.host-desktop-panel.find-panel,
+.host-desktop-panel.local-fs-panel {
+  background: var(--tw-stage-atmosphere);
+}
+
 [data-theme="dark"] .host-desktop-panel.find-panel,
 [data-theme="dark"] .host-desktop-panel.local-fs-panel {
-  background:
-    radial-gradient(40% 26% at 84% 8%, rgba(255, 186, 110, 0.55), transparent 68%),
-    radial-gradient(50% 36% at 6% 100%, rgba(52, 96, 168, 0.7), transparent 70%),
-    linear-gradient(180deg, #16345c 0%, #1e4660 40%, #16342c 100%) !important;
+  background: var(--tw-stage-atmosphere);
 }
 
 .host-desktop-stage {
@@ -396,53 +398,25 @@
   flex-direction: column;
   margin: 0;
   overflow: hidden;
-  background: transparent;
+  background: var(--tw-stage-atmosphere);
+  isolation: isolate;
 }
 
-.host-desktop-menubar {
-  position: relative;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 34px;
-  padding: 0 8px 0 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(255, 255, 255, 0.32);
-  backdrop-filter: blur(18px) saturate(1.4);
-  color: #10263c;
+.host-desktop-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.22;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  mix-blend-mode: soft-light;
 }
 
-[data-theme="dark"] .host-desktop-menubar {
-  border-bottom-color: rgba(255, 255, 255, 0.08);
-  background: rgba(8, 16, 28, 0.42);
-  color: #e8eef6;
-}
-
-.host-desktop-computer {
-  margin: 0;
-  font-size: 0.78rem;
-  font-weight: 650;
-  letter-spacing: 0.01em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.host-desktop-clock {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  font-variant-numeric: tabular-nums;
-  font-size: 0.76rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
-
-.host-desktop-clock-day {
-  font-weight: 500;
-  opacity: 0.78;
+[data-theme="light"] .host-desktop-stage::before {
+  opacity: 0.16;
+  mix-blend-mode: multiply;
 }
 
 .host-desktop-surface {
@@ -529,20 +503,20 @@
   padding: 4px;
   border: none;
   background: transparent;
-  color: #fff;
+  color: var(--tw-fg);
   cursor: pointer;
 }
 
 .host-desktop-icon-label {
   width: max-content;
   max-width: 112px;
-  padding: 1px 6px;
-  border-radius: 6px;
+  padding: 2px 7px;
+  border-radius: 7px;
   font-size: 0.72rem;
   line-height: 1.25;
   text-align: center;
-  color: #fff;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  color: var(--tw-fg);
+  background: color-mix(in srgb, var(--tw-glass) 70%, transparent);
   overflow-wrap: anywhere;
   white-space: normal;
 }
@@ -550,7 +524,8 @@
 .host-desktop-icon:hover .host-desktop-icon-label,
 .host-desktop-icon:focus-visible .host-desktop-icon-label,
 .host-desktop-icon.is-open .host-desktop-icon-label {
-  background: rgba(0, 0, 0, 0.32);
+  background: var(--tw-glass);
+  box-shadow: 0 4px 12px var(--tw-shadow);
 }
 
 .host-desktop-glyph {
@@ -612,17 +587,10 @@
   gap: 10px;
   padding: 8px 12px 6px;
   border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.38);
-  background: rgba(255, 255, 255, 0.42);
-  backdrop-filter: blur(18px) saturate(1.4);
-  box-shadow:
-    0 10px 30px rgba(0, 0, 0, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.55);
-}
-
-[data-theme="dark"] .host-desktop-dock {
-  border-color: rgba(255, 255, 255, 0.12);
-  background: rgba(16, 22, 32, 0.55);
+  border: 1px solid var(--tw-glass-border);
+  background: var(--tw-glass);
+  backdrop-filter: blur(var(--tw-chrome-blur)) saturate(1.35);
+  box-shadow: var(--tw-elevated-shadow);
 }
 
 .host-desktop-dock-app {
@@ -718,9 +686,10 @@
   min-height: 28px;
   height: 28px;
   padding: 0 4px 0 8px;
-  background: var(--tw-surface-2);
-  border-bottom: 1px solid var(--tw-border);
+  background: var(--tw-titlebar-bg);
+  border-bottom: 1px solid var(--tw-glass-border);
   gap: 4px;
+  backdrop-filter: blur(var(--tw-chrome-blur));
 }
 
 .desktop-app-window-head.is-compact {
@@ -901,6 +870,41 @@
   overflow: hidden;
 }
 
+.files-os-drop-host {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.files-os-drop-host > .local-desktop-files,
+.files-os-drop-host > .local-fs-panel {
+  flex: 1;
+  min-height: 0;
+}
+
+.files-os-drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  border: 2px dashed var(--tw-accent-emphasis);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--tw-elevated) 88%, transparent);
+  color: var(--tw-fg);
+  font-family: var(--tw-font-dense);
+  font-size: 0.9rem;
+}
+
+.files-os-drop-overlay p {
+  margin: 0;
+}
+
 /* Embedded float body must NOT keep .find-panel fixed positioning —
    that covers the float chrome (minimize / close). */
 .local-fs-panel.local-fs-embedded,
@@ -959,6 +963,80 @@
   flex: 1;
   min-height: 0;
   height: 100%;
+}
+
+.filewisely-pdf-stage {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.filewisely-pdf-stage .preview-native-pdf {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--tw-surface);
+}
+
+.filewisely-pdf-opening {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 0;
+  padding: 24px;
+  color: var(--tw-fg-muted);
+  font: var(--tw-font-dense);
+}
+
+.filewisely-pdf-opening-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--tw-surface) 88%, transparent);
+}
+
+.filewisely-pdf-opening-overlay .filewisely-pdf-opening {
+  flex: 1 1 auto;
+}
+
+.filewisely-pdf-progress {
+  width: min(220px, 56%);
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--tw-border-subtle, var(--tw-border));
+  opacity: 0;
+}
+
+.filewisely-pdf-progress.is-active {
+  opacity: 1;
+}
+
+.filewisely-pdf-progress-bar {
+  width: 40%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tw-accent-emphasis);
+  animation: filewisely-pdf-indeterminate 1.05s ease-in-out infinite;
+}
+
+@keyframes filewisely-pdf-indeterminate {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(320%); }
 }
 
 .preview-native-pdf {
@@ -5003,16 +5081,9 @@ body.cmd-nav-panel-resizing {
 }
 
 
-.host-desktop-menubar,
 .host-desktop-dock {
-  border-color: var(--tw-border);
-  box-shadow: var(--tw-panel-shadow);
-}
-
-.host-desktop-dock {
-  background: color-mix(in srgb, var(--tw-surface) 62%, transparent);
-}
-
-[data-theme="dark"] .host-desktop-dock {
-  background: color-mix(in srgb, var(--tw-surface) 62%, transparent);
+  border-color: var(--tw-glass-border);
+  background: var(--tw-glass);
+  box-shadow: var(--tw-elevated-shadow);
+  backdrop-filter: blur(var(--tw-chrome-blur)) saturate(1.35);
 }

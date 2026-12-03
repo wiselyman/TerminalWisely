@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { setDesktopSurfaceHost } from "../../lib/desktopSurfaceHost";
 import { useDesktopStore } from "../../stores/desktopStore";
-import { useHostStatsStore } from "../../stores/hostStatsStore";
-import { DesktopClock, DesktopDock } from "./DesktopDock";
+import { DesktopDock } from "./DesktopDock";
 import { DesktopIcons } from "./DesktopIcons";
 import type { DesktopTarget } from "../../lib/desktopTarget";
 
@@ -11,11 +10,8 @@ type Props = {
   target: DesktopTarget;
 };
 
-export function DesktopPanel({ target }: Props) {
+export function DesktopPanel({ target: _target }: Props) {
   const { t } = useTranslation("tools");
-  const machineName = useHostStatsStore((state) =>
-    target.kind === "ssh" && state.activeSessionId === target.sessionId ? state.snapshot?.hostname : null,
-  );
   const hasMaximizedApp = useDesktopStore((s) =>
     Object.values(s.apps).some((app) => app.open && !app.minimized && app.maximized),
   );
@@ -67,25 +63,6 @@ export function DesktopPanel({ target }: Props) {
         className={`host-desktop-stage${hasMaximizedApp ? " has-maximized-app" : ""}`}
         data-maximized-app={hasMaximizedApp ? "true" : "false"}
       >
-        {hasMaximizedApp ? null : (
-          <div className="host-desktop-menubar">
-            <h2
-              className="host-desktop-computer"
-              title={
-                machineName ||
-                (target.kind === "local"
-                  ? t("desktop.localComputer")
-                  : t("desktop.title"))
-              }
-            >
-              {machineName ||
-                (target.kind === "local"
-                  ? t("desktop.localComputer")
-                  : t("desktop.title"))}
-            </h2>
-            <DesktopClock />
-          </div>
-        )}
         <div
           ref={bindSurface}
           className="host-desktop-surface"

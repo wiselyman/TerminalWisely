@@ -1,6 +1,11 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildHomeHostSections } from "./HomeHostDirectory";
 import type { SavedConnection } from "../../types";
+
+const homeCss = readFileSync(resolve(import.meta.dirname, "../../styles/home.css"), "utf8");
+const homeDirectory = readFileSync(resolve(import.meta.dirname, "./HomeHostDirectory.tsx"), "utf8");
 
 const host = (id: string, name: string): SavedConnection => ({
   id,
@@ -45,5 +50,16 @@ describe("Home host directory sections", () => {
 
   it("shows no synthetic Local section when there are no saved hosts", () => {
     expect(buildHomeHostSections([], [])).toEqual([]);
+  });
+
+  it("renders empty groups as a dashed empty-state drop zone, not a bare sentence", () => {
+    expect(homeDirectory).toContain("empty-state home-host-section-empty");
+    expect(homeCss).toMatch(/\.home-host-section-empty\s*\{[^}]*border:\s*1px dashed/);
+    expect(homeCss).toMatch(/\.home-host-section-empty\s*\{[^}]*min-height:\s*56px/);
+  });
+
+  it("keeps the directory density contract (dense title, flat card, toolbar summary)", () => {
+    expect(homeCss).toMatch(/\.home-host-section h2[^}]*var\(--tw-font-dense\)|\.home-host-section-header h2\s*\{[^}]*var\(--tw-font-dense\)/);
+    expect(homeDirectory).toContain("home-host-directory-summary");
   });
 });

@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
 import { readLocalBytes } from "../../lib/localFsApi";
-import { loadPreviewBytes, peekPreviewBytes } from "../../lib/previewByteCache";
+import {
+  loadPreviewBytes,
+  peekPreviewBytes,
+  pinPreviewKey,
+  unpinPreviewKey,
+} from "../../lib/previewByteCache";
 
-/** Bytes for a preview. A cache hit is ready on the first render and does not read again. */
+/** Bytes for a preview. Hot LRU hits skip disk; the active key stays pinned. */
 export function usePreviewBytes(key: string | null, sourcePath: string | null) {
   const initial = key ? peekPreviewBytes(key) : null;
   const [bytes, setBytes] = useState<ArrayBuffer | null>(initial);
@@ -10,21 +15,22 @@ export function usePreviewBytes(key: string | null, sourcePath: string | null) {
 
   useEffect(() => {
     if (!key || !sourcePath) return undefined;
-    const hit = peekPreviewBytes(key);
-    if (hit) {
-      setBytes(hit);
-      setError(null);
-      return undefined;
-    }
     let cancel = false;
-    setBytes(null);
-    setError(null);
+    pinPreviewKey(key);
+    const hit = peekPreviewBytes(key);
+    if (!hit) {
+      setBytes(null);
+      setError(null);
+    }
     void loadPreviewBytes(key, async () => {
       const file = await readLocalBytes(sourcePath);
       return file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
     }).then(
       (next) => {
-        if (!cancel) setBytes(next);
+        if (!cancel) {
+          setBytes(next);
+          setError(null);
+        }
       },
       (err: unknown) => {
         if (!cancel) setError(err instanceof Error ? err.message : String(err));
@@ -32,6 +38,7 @@ export function usePreviewBytes(key: string | null, sourcePath: string | null) {
     );
     return () => {
       cancel = true;
+      unpinPreviewKey(key);
     };
   }, [key, sourcePath]);
 

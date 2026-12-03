@@ -21,14 +21,30 @@ describe("FileWisely slide stage", () => {
     expect(css).not.toMatch(/\.filewisely-slides[^{]*\{[^}]*width:\s*min\(960px/);
     expect(css).not.toMatch(/\.filewisely-word[^{]*docx[^{]*img[^{]*\{[^}]*max-width:\s*100%/);
     expect(css).toMatch(/\.filewisely-sheet \.vue-office-excel,\s*\.filewisely-sheet \.vue-office-excel-main,\s*\.filewisely-sheet \.x-spreadsheet\s*\{[^}]*height:\s*100%/);
+    expect(css).toMatch(/\.filewisely-sheet \.vue-office-excel,\s*\.filewisely-sheet \.vue-office-excel-main,\s*\.filewisely-sheet \.x-spreadsheet\s*\{[^}]*width:\s*100%/);
+    expect(css.replace(/\s+/g, " ")).toMatch(/\.filewisely-sheet\s*\{[^}]*width:\s*100%/);
   });
+
+  it("refits the excel wrapper to the host size so wide panes are not capped near 1200px", () => {
+    const renderSource = readFileSync(resolve(root, "src/lib/officeRender.ts"), "utf8");
+    expect(renderSource).toContain("vue-office-excel");
+    expect(renderSource).toMatch(/wrap\.style\.width/);
+    expect(renderSource).toMatch(/wrap\.style\.height/);
+    // reRender only resizes the canvas; sheet.reload runs $r so .x-spreadsheet width tracks the pane.
+    expect(renderSource).toMatch(/sheet\?\.reload/);
+    expect(renderSource).toMatch(/cols\.len/);
+    expect(css.replace(/\s+/g, " ")).toMatch(
+      /\.filewisely-content \.filewisely-reading-memory:has\(\.filewisely-sheet-frame\)/,
+    );
+  });
+
 
   it("renders only the active preview and does not special-case a file name", () => {
     expect(windowSource).toContain("FileWiselyKeptPreviews");
     expect(windowSource).not.toContain('view === "preview" && activePath ? <FileWiselyDocumentPreview');
     expect(keptSource).toContain("mount.visible");
     expect(keptSource).not.toContain("is-hidden");
-    expect(previewSource).toContain("if (!shown) return null");
+    expect(previewSource).toContain("if (!shown && !isPdf) return null");
     expect(previewSource).toContain("officePackageKind");
     expect(previewSource).toContain("filewisely-slides");
     expect(previewSource).toContain("useOfficeSlideContain");

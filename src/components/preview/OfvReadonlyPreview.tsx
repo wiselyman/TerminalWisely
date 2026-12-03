@@ -9,6 +9,7 @@ import {
   imagePlugin,
   officePlugin,
   pdfPlugin,
+  textPlugin,
   videoPlugin,
 } from "@open-file-viewer/core";
 import "@open-file-viewer/core/style.css";
@@ -40,6 +41,7 @@ function buildOfvPlugins() {
     }),
     officePlugin(),
     epubPlugin(),
+    textPlugin(),
     archivePlugin(),
     videoPlugin(),
     audioPlugin(),

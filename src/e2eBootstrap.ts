@@ -32,6 +32,7 @@ import {
   __e2eEnableNestedEditorTreeFixture,
   __e2eResetUploadRequest,
 } from "./e2e/tauriCoreMock";
+import { __e2eDispatchWebviewDragDrop } from "./e2e/tauriWebviewMock";
 import { invoke } from "@tauri-apps/api/core";
 import { useAiEngineerStore } from "./stores/aiEngineerStore";
 import { useLocalFsStore } from "./stores/localFsStore";
@@ -63,7 +64,7 @@ export interface TwE2eApi {
   setHostMachineName: (hostname: string) => void;
   openLocalFsPanel: () => void;
   openLocalDesktopFiles: () => void;
-  seedRemotePath: (path: string) => void;
+  seedRemotePath: (path: string, sizeBytes?: number) => void;
   enableNestedEditorTreeFixture: () => void;
   getLastTerminalCommand: () => Record<string, unknown> | null;
   openBrowserPanel: () => void;
@@ -86,6 +87,11 @@ export interface TwE2eApi {
   getAiChatScrollDist: () => number;
   emitTerminalPrompt: (text?: string) => void;
   simulateTerminalDrop: (paths: string[]) => Promise<void>;
+  /** Native OS file drop via Tauri onDragDropEvent (physical coords = CSS in e2e mock). */
+  simulateOsFileDrop: (
+    paths: string[],
+    position?: { x: number; y: number },
+  ) => Promise<void>;
   simulateApproval: (command?: string) => void;
   approvePending: () => void;
   rejectPending: () => void;
@@ -403,6 +409,29 @@ async function simulateTerminalDrop(paths: string[]) {
   el.dispatchEvent(drop);
 }
 
+async function simulateOsFileDrop(
+  paths: string[],
+  position?: { x: number; y: number },
+) {
+  const contents = document.querySelector<HTMLElement>(
+    '[data-testid="host-file-manager-panel"] [data-testid="local-fs-contents"]',
+  );
+  let x = position?.x;
+  let y = position?.y;
+  if ((x == null || y == null) && contents) {
+    const rect = contents.getBoundingClientRect();
+    x = rect.left + Math.min(24, Math.max(4, rect.width / 2));
+    y = rect.top + Math.min(24, Math.max(4, rect.height / 2));
+  }
+  if (x == null || y == null) {
+    throw new Error("Files contents missing for OS file drop simulation");
+  }
+  const pos = { x, y };
+  __e2eDispatchWebviewDragDrop({ type: "enter", paths, position: pos });
+  __e2eDispatchWebviewDragDrop({ type: "over", position: pos });
+  __e2eDispatchWebviewDragDrop({ type: "drop", paths, position: pos });
+}
+
 function simulateApproval(command = "echo approval-e2e") {
   const approvalId = `e2e-approval-${Date.now()}`;
   const callId = `e2e-call-${Date.now()}`;
@@ -516,6 +545,7 @@ export function runE2eBootstrap(): void {
       __e2eEmitTerminalOutput(`${text}\r\n`);
     },
     simulateTerminalDrop,
+    simulateOsFileDrop,
     simulateApproval,
     approvePending,
     rejectPending,

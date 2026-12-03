@@ -14,6 +14,7 @@ import { useToastStore } from "./toastStore";
 import { flushPreviewEditor } from "../lib/previewEditorFlush";
 import { formatAppError } from "../lib/formatAppError";
 import { canPreviewPath } from "../lib/fileType";
+import { isBinaryPreviewTooLarge } from "../lib/fileWiselyPreviewLimit";
 import type { PreviewViewMode } from "../lib/previewMarkdownMode";
 import i18n from "../i18n";
 
@@ -402,6 +403,19 @@ export const usePreviewStore = create<PreviewState>((set, get) => ({
       }));
     }
 
+    if (isBinaryPreviewTooLarge(path, sizeBytes)) {
+      const tooLarge = i18n.t("errors:ERR_PREVIEW_TOO_LARGE");
+      set((state) => ({
+        tabs: updateTab(state.tabs, id, {
+          loading: false,
+          error: tooLarge,
+          data: null,
+        }),
+      }));
+      useToastStore.getState().pushToast(tooLarge, false);
+      return;
+    }
+
     try {
       const result = await invoke<PreviewOpenResult>("preview_open", {
         request: {
@@ -428,10 +442,21 @@ export const usePreviewStore = create<PreviewState>((set, get) => ({
         return;
       }
       const formatted = formatAppError(err);
-      const rejectPreview =
-        /\bERR_PREVIEW_UNSUPPORTED\b/.test(message) ||
+      const tooLarge =
         /\bERR_PREVIEW_TOO_LARGE\b/.test(message) ||
         message.includes("文件过大，暂不支持预览");
+      if (tooLarge) {
+        set((state) => ({
+          tabs: updateTab(state.tabs, id, {
+            loading: false,
+            error: i18n.t("errors:ERR_PREVIEW_TOO_LARGE"),
+            data: null,
+          }),
+        }));
+        useToastStore.getState().pushToast(i18n.t("errors:ERR_PREVIEW_TOO_LARGE"), false);
+        return;
+      }
+      const rejectPreview = /\bERR_PREVIEW_UNSUPPORTED\b/.test(message);
       if (rejectPreview) {
         set((state) => {
           const nextTabs = state.tabs.filter((tab) => tab.id !== id);

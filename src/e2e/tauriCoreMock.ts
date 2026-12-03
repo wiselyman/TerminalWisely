@@ -57,6 +57,8 @@ let pandocOutputFormats: string[] = [];
 let lastPandocImport: Record<string, unknown> | null = null;
 let failNextLocalWrite = false;
 let createdRemotePaths: string[] = [];
+let createdRemoteSizes = new Map<string, number>();
+const E2E_MAX_BINARY_PREVIEW_BYTES = 200 * 1024 * 1024;
 let localFsEntries = e2eLocalDir.map((entry) => ({ ...entry }));
 let localProcesses = [{ pid: 42001, name: "e2e-worker", command: "worker --local", cpu_percent: 1.2, memory_bytes: 2048, ports: [] as number[] }];
 let localFsText = new Map<string, string>([["/tmp/e2e-file.txt", "local test contents"]]);
@@ -95,6 +97,7 @@ export function __e2eResetMocks() {
   lastPandocImport = null;
   failNextLocalWrite = false;
   createdRemotePaths = [];
+  createdRemoteSizes = new Map();
   localFsEntries = e2eLocalDir.map((entry) => ({ ...entry }));
   localProcesses = [{ pid: 42001, name: "e2e-worker", command: "worker --local", cpu_percent: 1.2, memory_bytes: 2048, ports: [] }];
   localFsText = new Map([["/tmp/e2e-file.txt", "local test contents"]]);
@@ -228,8 +231,9 @@ export function __e2eLastTerminalCommand() {
   return lastTerminalCommand;
 }
 
-export function __e2eSeedRemotePath(path: string) {
+export function __e2eSeedRemotePath(path: string, sizeBytes = 32) {
   createdRemotePaths.push(path);
+  createdRemoteSizes.set(path, sizeBytes);
 }
 
 async function sidecarHttpProxy(args: InvokeArgs): Promise<{
@@ -544,7 +548,16 @@ const handlers: Record<string, (args: InvokeArgs) => unknown | Promise<unknown>>
   delete_path: () => null,
   compress_path: () => null,
   extract_archive: () => null,
-  get_path_size: () => ({ path: "/home/e2e", kind: "directory", size_bytes: 4096 }),
+  get_path_size: (args) => {
+    const request = (args as { request?: { path?: string } }).request ?? {};
+    const path = String(request.path ?? "/home/e2e");
+    if (createdRemoteSizes.has(path)) {
+      return { path, kind: "file", size_bytes: createdRemoteSizes.get(path) };
+    }
+    const created = createdRemotePaths.find((item) => item === path);
+    if (created) return { path, kind: "file", size_bytes: 32 };
+    return { path, kind: "directory", size_bytes: 4096 };
+  },
   complete_path: () => [],
   find_files: () => ({
     entries: e2eFindResults,
@@ -636,7 +649,7 @@ const handlers: Record<string, (args: InvokeArgs) => unknown | Promise<unknown>>
         name: filePath.split("/").pop() ?? filePath,
         path: filePath,
         kind: "file" as const,
-        size_bytes: 0,
+        size_bytes: createdRemoteSizes.get(filePath) ?? 32,
       }));
     const fixtureRoot = path === "/home/e2e" && nestedEditorTreeFixtureEnabled
       ? [{ name: "editor-tree-fixture", path: "/home/e2e/editor-tree-fixture", kind: "directory" as const, size_bytes: 0 }]
@@ -707,6 +720,10 @@ const handlers: Record<string, (args: InvokeArgs) => unknown | Promise<unknown>>
     lastPreviewOpen = req;
     const path = String(req.path ?? "/tmp/e2e-file.txt");
     if (path.endsWith("/broken.pdf")) throw new Error("Mock preview load failed");
+    const seededSize = createdRemoteSizes.get(path);
+    if (seededSize != null && seededSize > E2E_MAX_BINARY_PREVIEW_BYTES) {
+      throw new Error("ERR_PREVIEW_TOO_LARGE");
+    }
     const filename = path.split(/[/\\]/).pop() ?? "file";
     const extension = filename.includes(".")
       ? filename.slice(filename.lastIndexOf(".") + 1).toLowerCase()

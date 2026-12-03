@@ -15,6 +15,7 @@ export function getCurrentWindow() {
     setFullscreen: async () => {},
     startDragging: async () => {},
     onResized: async () => noopUnlisten,
+    onScaleChanged: async () => noopUnlisten,
     onCloseRequested: async () => noopUnlisten,
     onDragDropEvent: async () => noopUnlisten,
     scaleFactor: async () => 1,

@@ -82,12 +82,16 @@ describe("dock glyphs and workbench label", () => {
 
     expect(en["desktop.appFileWisely"]).toBe("Workbench");
     expect(zh["desktop.appFileWisely"]).toBe("工作台");
-    expect(en["editor.openWith"]).toBe("Open with FileWisely");
-    expect(zh["editor.openWith"]).toBe("用全能文件台打开");
-    expect(enWelcome.productName).toBe("FileWisely");
-    expect(zhWelcome.productName).toBe("全能文件台");
+    expect(en["editor.openWith"]).toBe("Open with Workbench");
+    expect(zh["editor.openWith"]).toBe("用工作台打开");
+    expect(enWelcome.productName).toBe("Workbench");
+    expect(zhWelcome.productName).toBe("工作台");
     expect(windowSource).toContain('title={t("desktop.appFileWisely")}');
     expect(windowSource).toContain("leading={null}");
     expect(windowSource).not.toMatch(/\bshowWindowTitle\b/);
+    const editorSource = readFileSync(resolve(root, "src/components/desktop/EditorWiselyWindow.tsx"), "utf8");
+    expect(editorSource).toContain('title={t("desktop.appFileWisely")}');
+    expect(editorSource).not.toContain('title="FileWisely"');
+    expect(editorSource).not.toContain("<h2>FileWisely</h2>");
   });
 });

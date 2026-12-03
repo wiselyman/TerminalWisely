@@ -45,7 +45,7 @@ describe("appTheme", () => {
   });
 
   it("terminalThemeFor differs by theme", () => {
-    expect(terminalThemeFor("dark").background).toBe("#0d1117");
+    expect(terminalThemeFor("dark").background).toBe("#14181f");
     expect(terminalThemeFor("light").background).toBe("#ffffff");
     expect(terminalThemeFor("light").foreground).not.toBe(
       terminalThemeFor("dark").foreground,

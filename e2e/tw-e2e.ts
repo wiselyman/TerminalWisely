@@ -35,7 +35,7 @@ function wrapApi(page: Page): TwE2eApi {
     openLocalDesktopFiles: async () => {
       await call("openLocalDesktopFiles");
     },
-    seedRemotePath: (path) => call("seedRemotePath", path),
+    seedRemotePath: (path, sizeBytes) => call("seedRemotePath", path, sizeBytes),
     enableNestedEditorTreeFixture: () => call("enableNestedEditorTreeFixture"),
     getLastTerminalCommand: () => call("getLastTerminalCommand") as Promise<Record<string, unknown> | null>,
     openBrowserPanel: async () => {
@@ -52,6 +52,8 @@ function wrapApi(page: Page): TwE2eApi {
     getAiChatScrollDist: () => call("getAiChatScrollDist") as Promise<number>,
     emitTerminalPrompt: (text) => call("emitTerminalPrompt", text),
     simulateTerminalDrop: (paths) => call("simulateTerminalDrop", paths) as Promise<void>,
+    simulateOsFileDrop: (paths, position) =>
+      call("simulateOsFileDrop", paths, position) as Promise<void>,
     simulateApproval: (command) => call("simulateApproval", command),
     approvePending: () => call("approvePending"),
     rejectPending: () => call("rejectPending"),

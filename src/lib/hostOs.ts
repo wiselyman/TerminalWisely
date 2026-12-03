@@ -10,6 +10,13 @@ export function isMacHost(): boolean {
   return platform.includes("mac") || ua.includes("macintosh");
 }
 
+/** OS id for the running desktop, matching `logoForOsId` keys (macos/windows/linux). */
+export function localOsId(): string {
+  if (isMacHost()) return "macos";
+  if (isWindowsHost()) return "windows";
+  return "linux";
+}
+
 /** CSS hook on `.app-shell` for platform-specific chrome (tabs, spacing). */
 export function getPlatformShellClass(): string {
   if (isMacHost()) return "platform-macos";

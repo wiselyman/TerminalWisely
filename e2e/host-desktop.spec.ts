@@ -151,7 +151,8 @@ test.describe("Host desktop mode", () => {
     const api = await twE2e(page);
     await api.openSshTab();
     await api.seedRemotePath("/home/e2e/bundle.zip");
-    await api.seedRemotePath("/home/e2e/package.deb");
+    // Unknown suffixes under 2 MiB are opened as text; keep .deb clearly unsupported.
+    await api.seedRemotePath("/home/e2e/package.deb", 3 * 1024 * 1024);
     await page.getByTestId("local-fs-tool").click();
     await page.getByTestId("dock-app-filewisely").click();
     await expect(page.getByTestId("filewisely-welcome")).toBeVisible();
@@ -188,6 +189,46 @@ test.describe("Host desktop mode", () => {
     await expect(page.getByTestId("filewisely-welcome")).toBeVisible();
     await expect(page.getByText("This file type cannot be previewed.")).toHaveCount(0);
     await expect(page.getByText("Waiting for preview data…")).toHaveCount(0);
+  });
+
+  test("FileWisely shows an immediate too-large alert for oversized archives", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openSshTab();
+    await api.seedRemotePath("/home/e2e/huge.tar.gz", 23 * 1024 * 1024 * 1024);
+    await page.getByTestId("local-fs-tool").click();
+    await page.getByTestId("dock-app-filewisely").click();
+    await expect(page.getByTestId("filewisely-welcome")).toBeVisible();
+
+    await page.getByTestId("editorwisely-tree-file").filter({ hasText: "huge.tar.gz" }).click();
+    await expect(page.locator(".filewisely-content")).toHaveAttribute("data-file-kind", "preview");
+    await expect(page.getByTestId("filewisely-welcome")).toHaveCount(0);
+    await expect(page.getByRole("alert")).toContainText(/too large|过大/, { timeout: 5_000 });
+    await expect(page.getByText("Waiting for preview data…")).toHaveCount(0);
+  });
+
+  test("FileWisely opens remote tar.gz without stuck waiting and reactivates the tab", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openSshTab();
+    await api.seedRemotePath("/home/e2e/dataset.tar.gz");
+    await api.seedRemotePath("/home/e2e/guide.txt");
+    await page.getByTestId("local-fs-tool").click();
+    await page.getByTestId("dock-app-filewisely").click();
+    await expect(page.getByTestId("filewisely-welcome")).toBeVisible();
+
+    await page.getByTestId("editorwisely-tree-file").filter({ hasText: "dataset.tar.gz" }).click();
+    await expect(page.locator(".filewisely-content")).toHaveAttribute("data-file-kind", "preview");
+    await expect(page.getByText("Waiting for preview data…")).toHaveCount(0);
+    await expect(page.getByTestId("preview-ofv")).toBeVisible({ timeout: 10_000 });
+
+    await page.getByTestId("editorwisely-tree-file").filter({ hasText: "guide.txt" }).click();
+    await expect(page.getByTestId("editorwisely-editor")).toBeVisible({ timeout: 10_000 });
+
+    await page.getByTestId("filewisely-document-tabs").getByRole("tab", { name: /dataset\.tar\.gz/ }).click();
+    await expect(page.locator(".filewisely-content")).toHaveAttribute("data-file-kind", "preview");
+    await expect(page.getByText("Waiting for preview data…")).toHaveCount(0);
+    await expect(page.getByTestId("preview-ofv")).toBeVisible({ timeout: 10_000 });
   });
 
   test("FileWisely keeps an image preview and its tab beside an open text file", async ({ page }) => {
@@ -1088,18 +1129,18 @@ test.describe("Host desktop mode", () => {
     );
   });
 
-  test("Desktop toolbar uses the machine name and omits the collapse button", async ({ page }) => {
+  test("Desktop omits the menubar and keeps host identity on the status bar", async ({ page }) => {
     await gotoApp(page);
     const api = await twE2e(page);
     await api.openSshTab();
     await page.getByTestId("local-fs-tool").click();
 
     const panel = page.getByTestId("host-desktop-panel");
-    await expect(panel.getByRole("heading", { name: "Desktop" })).toBeVisible();
+    await expect(panel).toBeVisible();
+    await expect(page.locator(".host-desktop-menubar")).toHaveCount(0);
     await api.setHostMachineName("e2e-machine");
-    await expect(panel.getByRole("heading", { name: "e2e-machine" })).toBeVisible({ timeout: 5_000 });
+    await expect(page.locator(".host-stats-statusbar")).toContainText("e2e-machine", { timeout: 5_000 });
     await expect(panel.getByRole("heading", { name: "e2e@127.0.0.1" })).toHaveCount(0);
-    await expect(panel.locator(".host-desktop-menubar .workspace-panel-icon-btn")).toHaveCount(0);
 
     await page.getByTestId("ai-engineer-tool").click();
     const chat = page.locator(".ai-engineer-panel:not(.is-home-workspace)");
@@ -1166,7 +1207,7 @@ test.describe("Host desktop mode", () => {
     await expect(app).toHaveAttribute("data-maximized", "false");
     await expect(page.locator(".sidebar-shell")).toBeHidden();
     await expect(page.locator(".host-stats-statusbar")).toBeVisible();
-    await expect(page.locator(".host-desktop-menubar")).toBeVisible();
+    await expect(page.locator(".host-desktop-menubar")).toHaveCount(0);
     await expect(appChrome).toHaveCount(0);
     await expect(dock).toHaveAttribute("data-visible", "true");
 

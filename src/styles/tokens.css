@@ -1,31 +1,44 @@
 :root,
 [data-theme="dark"] {
-  --tw-canvas: #0c1118;
-  --tw-bg: #111820;
-  --tw-terminal-bg: #0d1117;
-  --tw-surface: #171f29;
-  --tw-surface-2: #202b38;
-  --tw-elevated: #1b2430;
-  --tw-border: #2a3543;
-  --tw-border-strong: #3d4a5b;
-  --tw-fg: #e8edf4;
-  --tw-fg-default: #c5ced9;
-  --tw-fg-muted: #8491a1;
-  --tw-fg-subtle: #9ba7b5;
-  --tw-fg-faint: #697687;
-  --tw-hover: rgba(230, 238, 248, 0.07);
-  --tw-hover-strong: rgba(230, 238, 248, 0.12);
-  --tw-shadow: rgba(3, 8, 15, 0.38);
-  --tw-scrim: rgba(5, 9, 15, 0.68);
-  --tw-scrim-soft: rgba(5, 9, 15, 0.34);
-  --tw-accent: #72a7ff;
-  --tw-accent-emphasis: #4e8cf7;
-  --tw-accent-bright: #9fc1ff;
-  --tw-accent-muted: #223651;
-  --tw-success: #3fb98a;
-  --tw-warning: #d9a441;
+  /* Cool Graphite */
+  --tw-canvas: #12151b;
+  --tw-bg: #181c24;
+  --tw-terminal-bg: #14181f;
+  --tw-surface: #1e2430;
+  --tw-surface-2: #272e3c;
+  --tw-elevated: #232a38;
+  --tw-border: #343b4a;
+  --tw-border-strong: #4a5366;
+  --tw-fg: #eef1f6;
+  --tw-fg-default: #c8d0dc;
+  --tw-fg-muted: #8b95a7;
+  --tw-fg-subtle: #a0aabc;
+  --tw-fg-faint: #6d7688;
+  --tw-hover: rgba(236, 242, 255, 0.07);
+  --tw-hover-strong: rgba(236, 242, 255, 0.12);
+  --tw-shadow: rgba(0, 0, 0, 0.42);
+  --tw-scrim: rgba(6, 8, 12, 0.62);
+  --tw-scrim-soft: rgba(6, 8, 12, 0.32);
+  --tw-accent: #6ea0ff;
+  --tw-accent-emphasis: #4d86f5;
+  --tw-accent-bright: #9cbcff;
+  --tw-accent-muted: #24324a;
+  --tw-success: #45c08f;
+  --tw-warning: #e0a84a;
   --tw-danger: #ef6a73;
-  --tw-focus-ring: #4e8cf7;
+  --tw-focus-ring: #4d86f5;
+  --tw-glass: rgba(30, 36, 48, 0.72);
+  --tw-glass-border: rgba(255, 255, 255, 0.1);
+  --tw-elevated-shadow: 0 18px 48px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --tw-titlebar-bg: rgba(36, 42, 52, 0.92);
+  --tw-chrome-blur: 18px;
+  /* Original Cool Graphite desktop field — layered bloom, not a flat fill */
+  --tw-stage-atmosphere:
+    radial-gradient(120% 80% at 12% 108%, rgba(56, 110, 190, 0.42), transparent 58%),
+    radial-gradient(90% 70% at 92% 8%, rgba(210, 150, 96, 0.28), transparent 55%),
+    radial-gradient(70% 55% at 48% 42%, rgba(90, 120, 180, 0.14), transparent 62%),
+    linear-gradient(165deg, #1c2433 0%, #12161f 46%, #0e1518 100%);
+  --tw-stage-gradient: var(--tw-stage-atmosphere);
   --tw-mono-font: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --tw-font-dense: 13px;
   --tw-font-ui: 13px;
@@ -41,8 +54,9 @@
   --tw-radius-sm: 6px;
   --tw-radius-md: 8px;
   --tw-radius-lg: 12px;
+  --tw-radius-xl: 14px;
   --tw-control-height: 32px;
-  --tw-panel-shadow: 0 8px 28px var(--tw-shadow);
+  --tw-panel-shadow: var(--tw-elevated-shadow);
   --tool-rail-width: 0px;
   --scrollbar-size: 8px;
   --scrollbar-track: transparent;
@@ -58,48 +72,61 @@
   --tab-active-max-width: min(360px, 42vw);
   --chrome-titlebar-height: 32px;
   --chrome-control-size: 26px;
-  --dropdown-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath stroke='%239ba7b5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  --dropdown-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath stroke='%23a0aabc' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
   --dropdown-chevron-size: 14px;
   color: var(--tw-fg);
   background: var(--tw-canvas);
-  font-family: "Segoe UI", system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   color-scheme: dark;
 }
 
 [data-theme="light"] {
-  --tw-canvas: #f3f5f8;
-  --tw-bg: #f8fafc;
+  /* Soft Neutral */
+  --tw-canvas: #e6e9ec;
+  --tw-bg: #f1f2f4;
   --tw-terminal-bg: #ffffff;
   --tw-surface: #ffffff;
-  --tw-surface-2: #edf1f5;
+  --tw-surface-2: #e1e3e6;
   --tw-elevated: #ffffff;
-  --tw-border: #d8dfe8;
-  --tw-border-strong: #bbc5d1;
-  --tw-fg: #182230;
-  --tw-fg-default: #2a3543;
-  --tw-fg-muted: #637083;
-  --tw-fg-subtle: #7b8798;
-  --tw-fg-faint: #9aa5b2;
-  --tw-hover: rgba(26, 46, 70, 0.05);
-  --tw-hover-strong: rgba(26, 46, 70, 0.09);
-  --tw-shadow: rgba(23, 37, 56, 0.12);
-  --tw-scrim: rgba(23, 37, 56, 0.42);
-  --tw-scrim-soft: rgba(23, 37, 56, 0.16);
-  --tw-accent: #2867d7;
-  --tw-accent-emphasis: #1e56bf;
-  --tw-accent-bright: #397ce8;
+  --tw-border: #c3c8cd;
+  --tw-border-strong: #a8adb2;
+  --tw-fg: #1c2430;
+  --tw-fg-default: #2f3a48;
+  --tw-fg-muted: #5b6776;
+  --tw-fg-subtle: #6a7686;
+  --tw-fg-faint: #8b96a5;
+  --tw-hover: rgba(28, 50, 80, 0.05);
+  --tw-hover-strong: rgba(28, 50, 80, 0.09);
+  --tw-shadow: rgba(40, 60, 90, 0.14);
+  --tw-scrim: rgba(28, 40, 56, 0.4);
+  --tw-scrim-soft: rgba(28, 40, 56, 0.16);
+  --tw-accent: #3b7aef;
+  --tw-accent-emphasis: #2f68d8;
+  --tw-accent-bright: #5b9cff;
   --tw-accent-muted: #e7efff;
-  --tw-success: #17845f;
+  --tw-success: #1b8f66;
   --tw-warning: #9b6a13;
   --tw-danger: #c43c4a;
-  --tw-focus-ring: #2867d7;
-  --scrollbar-thumb: #cbd4df;
-  --scrollbar-thumb-hover: #aeb9c7;
-  --tab-strip-bg: #edf1f5;
+  --tw-focus-ring: #3b7aef;
+  --tw-glass: rgba(255, 255, 255, 0.58);
+  --tw-glass-border: rgba(255, 255, 255, 0.72);
+  --tw-elevated-shadow: 0 18px 44px rgba(40, 60, 90, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.55);
+  --tw-titlebar-bg: rgba(246, 248, 251, 0.92);
+  --tw-chrome-blur: 18px;
+  /* Original Soft Neutral desktop field — sky / cream mesh */
+  --tw-stage-atmosphere:
+    radial-gradient(110% 85% at 8% 100%, rgba(120, 170, 230, 0.45), transparent 60%),
+    radial-gradient(95% 75% at 96% 4%, rgba(255, 210, 170, 0.5), transparent 58%),
+    radial-gradient(80% 60% at 55% 40%, rgba(180, 200, 240, 0.35), transparent 65%),
+    linear-gradient(165deg, #d7e6f7 0%, #eef3f8 42%, #e4ebf4 100%);
+  --tw-stage-gradient: var(--tw-stage-atmosphere);
+  --scrollbar-thumb: #c3c8cd;
+  --scrollbar-thumb-hover: #a8adb2;
+  --tab-strip-bg: #e1e3e6;
   --tab-active-bg: #ffffff;
   --tab-inactive-hover: var(--tw-hover);
-  --tab-divider: rgba(24, 34, 48, 0.1);
-  --dropdown-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath stroke='%237b8798' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  --tab-divider: rgba(28, 36, 48, 0.1);
+  --dropdown-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath stroke='%236a7686' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
   color: var(--tw-fg);
   background: var(--tw-canvas);
   color-scheme: light;

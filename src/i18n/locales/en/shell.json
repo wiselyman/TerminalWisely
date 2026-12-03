@@ -68,7 +68,7 @@
   "updateProgressPct": "{{pct}}%",
   "updateProgressIndeterminate": "Downloading…",
   "updateInstalledTitle": "Update ready",
-  "updateInstalledBody": "The update was installed. Restart FileWisely to finish.",
+  "updateInstalledBody": "The update was installed. Restart Workbench to finish.",
   "updateRelaunch": "Restart now",
   "updateRelaunchLater": "Restart later",
   "updateErrorTitle": "Update failed",

@@ -51,6 +51,19 @@
   overflow: hidden;
 }
 
+.filewisely-pdf-opening-shell {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--tw-surface) 92%, transparent);
+}
+
+.filewisely-pdf-opening-shell .filewisely-pdf-opening {
+  flex: 1 1 auto;
+}
+
 .filewisely-content .markwisely-embedded-tools {
   display: flex;
   align-items: center;
@@ -103,6 +116,26 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
+}
+
+/* PDF/Office stages must fill the pane; otherwise the surface collapses and Excel keeps a right gutter. */
+.filewisely-content .filewisely-native-pdf,
+.filewisely-content .filewisely-reading-memory:has(.filewisely-native-pdf),
+.filewisely-content .filewisely-reading-memory:has(.filewisely-sheet-frame),
+.filewisely-content .filewisely-reading-memory:has(.filewisely-word-frame),
+.filewisely-content .filewisely-reading-memory:has(.filewisely-slides) {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.filewisely-content .filewisely-native-pdf .filewisely-pdf-stage {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
 }
 
 .filewisely-content > .filewisely-message {
@@ -189,12 +222,18 @@
   overflow: hidden;
 }
 
+/* Author display:flex would otherwise override the hidden attribute. */
+.filewisely-kept-preview[hidden] {
+  display: none;
+}
+
 .filewisely-content .filewisely-slides,
 .filewisely-content .filewisely-word-frame,
 .filewisely-content .filewisely-sheet-frame {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
+  width: 100%;
   height: 100%;
   min-width: 0;
   min-height: 0;
@@ -247,6 +286,13 @@
 }
 
 .filewisely-sheet {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
   background: #fff;
   color: #1c2333;
 }
@@ -259,8 +305,15 @@
   flex-direction: column;
   width: 100%;
   height: 100%;
+  max-width: none;
   min-width: 0;
   min-height: 0;
+}
+
+.filewisely-sheet .x-spreadsheet-sheet,
+.filewisely-sheet .x-spreadsheet-overlayer,
+.filewisely-sheet .x-spreadsheet-table {
+  max-width: none;
 }
 
 .filewisely-sheet .ofv-tabs {

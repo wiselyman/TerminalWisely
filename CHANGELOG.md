@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.5] - 2026-12-03
+
+Refresh the whole desktop shell with Dual Soft Neutral / Cool Graphite materials. Rebuild Window, Dock, Menubar, and Modal chrome while keeping FileWisely Workbench behavior and existing Dock apps. Rewrite product docs around AI, desktop-style remote Linux, and Workbench.
+
+- Frosted floating windows, Dock capsule, and TW-branded menubar across light and dark themes
+- Cascade the same visual language through Home, Desktop, Files, Workbench, Terminal, and AI chat
+- Keep maximize flush edges, Dock reveal, modal compact actions, and light/dark theme switching
+- Replace outdated README screenshots; keep Workbench format claims short (edit text/Markdown/source; preview PDF/images/Office)
+
+用 Dual Soft Neutral / Cool Graphite 材质刷新整套桌面壳。重建窗口、Dock、菜单栏与对话框，同时保留 FileWisely 工作台行为与现有 Dock 应用。产品说明改为 AI、桌面化远程 Linux、工作台三大重点。
+
+- 明暗主题下统一的磨砂浮动窗、Dock 胶囊与 TW 字标菜单栏
+- 同一视觉语言贯通 Home、Desktop、Files、Workbench、Terminal 与 AI 聊天
+- 保留最大化贴边、Dock 唤出、对话框紧凑动作，以及浅色/深色切换
+- 更新 README 截图；工作台格式说明精简为编辑文本/Markdown/源码，预览 PDF/图片/Office
+
 ## [0.1.4] - 2026-12-01
 
 Make FileWisely the only file workspace on Home and SSH Desktops, labeled Workbench / 工作台 on the Dock. MarkWisely and EditorWisely are no longer separate Dock apps.

@@ -6,8 +6,12 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { FileWiselyKeptPreviews } from "../components/desktop/FileWiselyKeptPreviews";
-import { containedSlideBox, fitOfficeSlides, keptPreviewMounts } from "./fileWiselyOfficeKeep";
-import { loadPreviewBytes, resetPreviewByteCacheForTests } from "./previewByteCache";
+import { containedSlideBox, fitOfficeSlides, keptPreviewMounts, nextWarmPdfPaths } from "./fileWiselyOfficeKeep";
+import {
+  configurePreviewByteCacheForTests,
+  loadPreviewBytes,
+  resetPreviewByteCacheForTests,
+} from "./previewByteCache";
 
 const openPaths = ["/docs/brief.docx", "/docs/deck.pptx", "/docs/grid.xlsx"];
 let loads: string[] = [];
@@ -59,14 +63,40 @@ afterEach(() => {
 describe("kept office previews", () => {
   it("lists every open preview and marks only the active one visible", () => {
     expect(keptPreviewMounts(openPaths, "/docs/deck.pptx", true)).toEqual([
-      { path: "/docs/brief.docx", visible: false },
-      { path: "/docs/deck.pptx", visible: true },
-      { path: "/docs/grid.xlsx", visible: false },
+      { path: "/docs/brief.docx", visible: false, mounted: false },
+      { path: "/docs/deck.pptx", visible: true, mounted: true },
+      { path: "/docs/grid.xlsx", visible: false, mounted: false },
     ]);
-    expect(keptPreviewMounts(openPaths, "/docs/notes.txt", false).every((mount) => !mount.visible)).toBe(true);
+    expect(keptPreviewMounts(openPaths, "/docs/notes.txt", false).every((mount) => !mount.visible && !mount.mounted)).toBe(true);
   });
 
-  it("unmounts the viewer when the tab switches away and does not read it again", async () => {
+  it("keeps up to two warm PDF paths mounted while hidden so switch-back skips a cold engine start", () => {
+    const mixed = ["/a.docx", "/one.pdf", "/two.pdf", "/three.pdf", "/b.xlsx"];
+    const mounts = keptPreviewMounts(mixed, "/three.pdf", true, ["/two.pdf", "/one.pdf"]);
+    expect(mounts.filter((m) => m.mounted).map((m) => m.path)).toEqual([
+      "/two.pdf",
+      "/three.pdf",
+    ]);
+    expect(mounts.find((m) => m.path === "/three.pdf")).toMatchObject({ visible: true, mounted: true });
+    expect(mounts.find((m) => m.path === "/two.pdf")).toMatchObject({ visible: false, mounted: true });
+    expect(mounts.find((m) => m.path === "/one.pdf")).toMatchObject({ mounted: false });
+    expect(mounts.find((m) => m.path === "/a.docx")).toMatchObject({ mounted: false });
+  });
+
+  it("builds a two-slot warm PDF list from activation order", () => {
+    expect(nextWarmPdfPaths([], "/docs/a.pdf")).toEqual(["/docs/a.pdf"]);
+    expect(nextWarmPdfPaths(["/docs/a.pdf"], "/docs/b.pdf")).toEqual(["/docs/b.pdf", "/docs/a.pdf"]);
+    expect(nextWarmPdfPaths(["/docs/b.pdf", "/docs/a.pdf"], "/docs/c.pdf")).toEqual([
+      "/docs/c.pdf",
+      "/docs/b.pdf",
+    ]);
+    expect(nextWarmPdfPaths(["/docs/c.pdf", "/docs/b.pdf"], "/docs/notes.docx")).toEqual([
+      "/docs/c.pdf",
+      "/docs/b.pdf",
+    ]);
+  });
+
+  it("unmounts the viewer when the tab switches away and keeps hot bytes without a second read", async () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -88,6 +118,33 @@ describe("kept office previews", () => {
     expect(host.querySelector('[data-office="/docs/deck.pptx"]')?.textContent).toBe("ready");
     expect(host.textContent).not.toContain("loading");
     expect(loads.filter((path) => path === "/docs/deck.pptx")).toEqual(["/docs/deck.pptx"]);
+  });
+
+  it("allows a second read after the hot LRU evicts a cold document", async () => {
+    configurePreviewByteCacheForTests({ maxEntries: 1, maxBytes: 1024 * 1024 });
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    renderKept("/docs/deck.pptx", true);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(loads.filter((path) => path === "/docs/deck.pptx")).toEqual(["/docs/deck.pptx"]);
+
+    renderKept("/docs/brief.docx", true);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(loads.filter((path) => path === "/docs/brief.docx")).toEqual(["/docs/brief.docx"]);
+
+    renderKept("/docs/deck.pptx", true);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(loads.filter((path) => path === "/docs/deck.pptx")).toEqual([
+      "/docs/deck.pptx",
+      "/docs/deck.pptx",
+    ]);
   });
 });
 

@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { applyWordPageZoom, type OfficePackageKind } from "../../lib/officePackage";
 import { renderOfficeSurface } from "../../lib/officeRender";
-import { parkPreviewNode, takeParkedPreviewNode } from "../../lib/previewByteCache";
+import { destroyPreviewSurface } from "../../lib/previewByteCache";
 
-/** Renders one OOXML package. Leaving the tab parks the node outside the document. */
+/** Renders one OOXML package. Leaving the tab destroys the viewer; bytes stay in the LRU. */
 export function OfficePackagePreview({
   cacheKey,
   bytes,
@@ -23,26 +23,34 @@ export function OfficePackagePreview({
       const word = host.querySelector<HTMLElement>(".filewisely-word-scroll");
       if (word) applyWordPageZoom(word, host.clientWidth);
     };
-    const parked = takeParkedPreviewNode(cacheKey);
-    const surface = parked ?? document.createElement("div");
-    if (!parked) surface.className = "filewisely-office-surface";
+    const surface = document.createElement("div");
+    surface.className = "filewisely-office-surface";
+    surface.dataset.previewCacheKey = cacheKey;
     host.replaceChildren(surface);
     let alive = true;
-    if (!parked) {
-      void renderOfficeSurface(surface, bytes, kind).then(() => {
-        if (alive) fit();
-      }).catch((error: unknown) => {
-        if (alive) setFailed(error instanceof Error ? error.message : String(error));
-      });
-    } else {
-      fit();
-    }
+    void renderOfficeSurface(surface, bytes, kind).then(() => {
+      if (alive) fit();
+    }).catch((error: unknown) => {
+      if (!alive) return;
+      const message = error instanceof Error ? error.message : String(error);
+      // WebKit reports missing/stale Vite chunks this way after a rebuild.
+      if (/Importing a module script failed|Failed to fetch dynamically imported module|error loading dynamically imported module/i.test(message)) {
+        const key = "tw-chunk-reload-at";
+        const last = Number(sessionStorage.getItem(key) ?? "0");
+        if (Date.now() - last >= 10_000) {
+          sessionStorage.setItem(key, String(Date.now()));
+          window.location.reload();
+          return;
+        }
+      }
+      setFailed(message);
+    });
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
     resize?.observe(host);
     return () => {
       alive = false;
       resize?.disconnect();
-      parkPreviewNode(cacheKey, surface);
+      destroyPreviewSurface(surface);
     };
   }, [bytes, cacheKey, kind]);
 

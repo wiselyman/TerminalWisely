@@ -1545,10 +1545,11 @@
   margin: 10px 12px 12px;
   padding: 10px 12px 12px;
   overflow: visible;
-  border: 1px solid var(--tw-border);
-  border-radius: 14px;
-  background: var(--tw-surface);
-  box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--tw-glass-border);
+  border-radius: var(--tw-radius-xl);
+  background: var(--tw-glass);
+  backdrop-filter: blur(var(--tw-chrome-blur));
+  box-shadow: var(--tw-elevated-shadow);
 }
 .ai-engineer-interrupt-hint {
   margin: 0;

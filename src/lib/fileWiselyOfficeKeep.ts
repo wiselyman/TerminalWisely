@@ -1,17 +1,43 @@
-export type KeptPreviewMount = { path: string; visible: boolean };
+export type KeptPreviewMount = { path: string; visible: boolean; mounted: boolean };
 
 export type SlideBox = { width: number; height: number; offsetX: number; offsetY: number };
 
-/** Every open preview is listed. Only the active one is visible; callers leave the rest unmounted. */
+const WARM_PDF_LIMIT = 2;
+
+export function isPdfPreviewPath(path: string): boolean {
+  return path.toLowerCase().endsWith(".pdf");
+}
+
+/** Most-recent PDF first. Non-PDF activation leaves the warm list unchanged. */
+export function nextWarmPdfPaths(
+  warm: readonly string[],
+  activePath: string | null,
+  limit = WARM_PDF_LIMIT,
+): string[] {
+  if (!activePath || !isPdfPreviewPath(activePath)) return [...warm].slice(0, limit);
+  return [activePath, ...warm.filter((path) => path !== activePath)].slice(0, limit);
+}
+
+/**
+ * Active preview is visible. Office stays unmounted when hidden.
+ * Up to two warm PDF paths stay mounted (hidden) to avoid PDF engine cold starts.
+ */
 export function keptPreviewMounts(
   paths: readonly string[],
   activePath: string | null,
   showPreviews: boolean,
+  warmPdfPaths: readonly string[] = [],
 ): KeptPreviewMount[] {
-  return paths.map((path) => ({
-    path,
-    visible: showPreviews && path === activePath,
-  }));
+  const warm = new Set(
+    showPreviews
+      ? nextWarmPdfPaths(warmPdfPaths, activePath && isPdfPreviewPath(activePath) ? activePath : null)
+      : [],
+  );
+  return paths.map((path) => {
+    const visible = showPreviews && path === activePath;
+    const mounted = visible || (showPreviews && warm.has(path));
+    return { path, visible, mounted };
+  });
 }
 
 /** Largest box that keeps the slide aspect ratio inside the pane. */

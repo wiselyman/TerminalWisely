@@ -1691,7 +1691,9 @@ body.find-panel-resizing .ai-engineer-panel {
   cursor: pointer;
 }
 
-.chrome-home-button > svg {
+.chrome-home-button > svg,
+.chrome-home-button .server-os-icon,
+.chrome-home-button .server-os-icon svg {
   width: 20px;
   height: 20px;
 }
@@ -1729,6 +1731,13 @@ body.find-panel-resizing .ai-engineer-panel {
   transition:
     background 0.12s ease,
     color 0.12s ease;
+}
+
+.tab.is-icon-only {
+  min-width: 36px;
+  justify-content: center;
+  gap: 0;
+  padding: 0 8px;
 }
 
 .tab:not(.active):not(:last-child):not(:has(+ .tab.active)) {

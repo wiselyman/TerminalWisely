@@ -262,7 +262,7 @@ function readStyles() {
   if (
     app.includes('data-testid="home-directory-button"') &&
     !app.includes('data-testid="home-directory-tab"') &&
-    app.includes('data-testid="local-desktop-tab"') &&
+    app.includes('data-testid="local-desktop-button"') &&
     !app.includes('data-testid="sidebar-view-home"') &&
     !app.includes('data-testid="sidebar-view-hosts"') &&
     app.includes('collapsed={true}') &&
@@ -297,7 +297,7 @@ function readStyles() {
     homeStyles.includes(".home-host-section-header:focus-within .home-host-group-actions") &&
     homeStyles.includes(".home-host-card-shell:focus-within .home-host-card-actions") &&
     !directory.includes("home-local-host-card") &&
-    app.indexOf('data-testid="local-desktop-tab"') < app.indexOf("{tabs.map((tab)" ) &&
+    app.indexOf('data-testid="local-desktop-button"') < app.indexOf("{tabs.map((tab)" ) &&
     managed.includes("openHomeDesktopTab") &&
     managed.includes("closeHomeDesktopTab") &&
     panel.includes("onRegisterOpenSavedHost") &&
@@ -390,7 +390,7 @@ function readStyles() {
     ofv.includes("useFetchData") &&
     ofv.includes("officePlugin") &&
     ofv.includes("archivePlugin") &&
-    !ofv.includes("textPlugin") &&
+    ofv.includes("textPlugin") &&
     fileType.includes('"office"') &&
     fileType.includes("isReadonlyBinaryPreviewKind") &&
     rust.includes("MAX_BINARY_PREVIEW_BYTES") &&
@@ -503,12 +503,14 @@ function readStyles() {
   const brandingMatches = packageJson.productName === "FileWisely"
     && tauri.productName === "FileWisely"
     && tauri.app?.windows?.[0]?.title === "FileWisely"
-    && enWelcome.productName === "FileWisely"
-    && zhWelcome.productName === "全能文件台"
+    && enWelcome.productName === "Workbench"
+    && zhWelcome.productName === "工作台"
     && enTools["desktop.appFileWisely"] === "Workbench"
-    && zhTools["desktop.appFileWisely"] === "工作台";
-  if (brandingMatches) pass("app.filewisely-brand", "Package, Tauri bundle, and welcome UI stay FileWisely; dock and window title say Workbench");
-  else fail("app.filewisely-brand", "Product bundle name must stay FileWisely and the dock/window label must be Workbench / 工作台");
+    && zhTools["desktop.appFileWisely"] === "工作台"
+    && enTools["editor.openWith"] === "Open with Workbench"
+    && zhTools["editor.openWith"] === "用工作台打开";
+  if (brandingMatches) pass("app.filewisely-brand", "Bundle id stays FileWisely; all user-facing labels say Workbench / 工作台");
+  else fail("app.filewisely-brand", "Bundle name must stay FileWisely; UI labels must be Workbench / 工作台");
 
   const buildScript = String(packageJson.scripts?.build ?? "");
   if (buildScript.includes("--max-old-space-size=")) {
@@ -1986,14 +1988,44 @@ pass(
       fail(`docs.${file}.latest-release`, `${latestLabel} must use the dynamic releases/latest URL`);
     }
 
-    const start = markdown.indexOf(file === "README.md" ? "## Home Desktop" : "## Home 本机 Desktop");
-    const end = markdown.indexOf("\n---", start);
-    const homeSection = start >= 0 ? markdown.slice(start, end >= 0 ? end : undefined) : "";
-    const dockApps = file === "README.md"
-      ? homeSection.includes("Terminal, AI Local, and Workbench") && !/Desktop[^\n]*(Files, Processes, Browser)/.test(homeSection)
-      : homeSection.includes("Terminal、AI Local 和工作台") && !/桌面[^\n]*(文件、进程、浏览器)/.test(homeSection);
-    if (dockApps) pass(`docs.${file}.home-desktop-apps`, "Home Desktop app list matches the shipped UI");
-    else fail(`docs.${file}.home-desktop-apps`, "Home Desktop app list must match shipped products");
+    const isEn = file === "README.md";
+    const pillars = isEn
+      ? [
+        "## AI",
+        "## Desktop-style remote Linux",
+        "## Workbench",
+        "docs/images/v015-01-hosts.png",
+        "docs/images/v015-02-workbench-edit.jpg",
+        "docs/images/v015-03-workbench-preview.jpg",
+        "docs/images/v015-04-desktop.jpg",
+        "Terminal, AI Local, and Workbench",
+      ]
+      : [
+        "## AI",
+        "## 桌面化远程 Linux",
+        "## 工作台",
+        "docs/images/v015-01-hosts.png",
+        "docs/images/v015-02-workbench-edit.jpg",
+        "docs/images/v015-03-workbench-preview.jpg",
+        "docs/images/v015-04-desktop.jpg",
+        "Terminal、AI Local 和工作台",
+      ];
+    const missingPillar = pillars.find((needle) => !markdown.includes(needle));
+    const bloatedFormats = isEn
+      ? /Kotlin,\s*Swift,\s*Ruby/.test(markdown)
+      : /Kotlin、Swift、Ruby/.test(markdown);
+    const homeClaimsFullDock = isEn
+      ? /Home[^\n.]{0,80}(Files, Processes, Browser)/.test(markdown)
+      : /Home[^\n.]{0,80}(文件、进程、浏览器)/.test(markdown);
+    if (!missingPillar && !bloatedFormats && !homeClaimsFullDock) {
+      pass(`docs.${file}.pillars`, "README leads with AI, desktop remote Linux, and Workbench with v0.1.5 shots");
+    } else if (missingPillar) {
+      fail(`docs.${file}.pillars`, `README missing pillar/screenshot marker: ${missingPillar}`);
+    } else if (bloatedFormats) {
+      fail(`docs.${file}.pillars`, "Workbench format list must stay short (no long language inventory)");
+    } else {
+      fail(`docs.${file}.pillars`, "Home must not claim Files/Processes/Browser Dock apps");
+    }
   }
 
   const currentProductDocs = [
@@ -2015,14 +2047,32 @@ pass(
 
   const releaseNotes = read("RELEASE_NOTES.md");
   const changelog = read("CHANGELOG.md");
-  const releaseArchive = read("release-notes/v0.1.4.md").trim();
+  const releaseArchive015 = read("release-notes/v0.1.5.md").trim();
+  const releaseArchive014 = read("release-notes/v0.1.4.md").trim();
   const nextReleaseHeading = releaseNotes.indexOf("\n# ");
-  const release014 = (nextReleaseHeading >= 0 ? releaseNotes.slice(0, nextReleaseHeading) : releaseNotes).trim();
-  const changelogStart = changelog.indexOf("## [0.1.4]");
-  const changelog013 = changelog.indexOf("\n## [0.1.3]");
-  const changelog014 = (changelogStart >= 0 && changelog013 > changelogStart
-    ? changelog.slice(changelogStart, changelog013)
+  const release015 = (nextReleaseHeading >= 0 ? releaseNotes.slice(0, nextReleaseHeading) : releaseNotes).trim();
+  const changelogStart015 = changelog.indexOf("## [0.1.5]");
+  const changelogStart014 = changelog.indexOf("\n## [0.1.4]");
+  const changelog015 = (changelogStart015 >= 0 && changelogStart014 > changelogStart015
+    ? changelog.slice(changelogStart015, changelogStart014)
     : "").trim();
+  const describesShell015 = (body) => body.includes("Soft Neutral")
+    && body.includes("Cool Graphite")
+    && body.includes("Dock")
+    && body.includes("FileWisely")
+    && body.includes("TW")
+    && body.includes("磨砂");
+  const release015Aligned = release015.startsWith("# TerminalWisely v0.1.5")
+    && releaseArchive015 === release015
+    && changelog015.startsWith("## [0.1.5]")
+    && describesShell015(release015)
+    && describesShell015(changelog015);
+  if (release015Aligned) {
+    pass("docs.release-0.1.5", "0.1.5 notes describe Dual shell chrome materials");
+  } else {
+    fail("docs.release-0.1.5", "0.1.5 notes must describe Soft Neutral / Cool Graphite shell chrome");
+  }
+
   const retiredOpen = /in EditorWisely|in MarkWisely|EditorWisely 窗口|在 MarkWisely/;
   const describesFileWisely = (body) => body.includes("FileWisely")
     && body.includes("全能文件台")
@@ -2031,15 +2081,10 @@ pass(
     && body.includes("no longer separate Dock apps")
     && body.includes("不再单独提供 MarkWisely 和 EditorWisely")
     && !retiredOpen.test(body);
-  const releaseAligned = release014.startsWith("# FileWisely v0.1.4")
-    && releaseArchive === release014
-    && changelog014.startsWith("## [0.1.4]")
-    && describesFileWisely(release014)
-    && describesFileWisely(changelog014);
-  if (releaseAligned) {
-    pass("docs.release-0.1.4", "0.1.4 notes describe FileWisely as the only file workspace");
+  if (describesFileWisely(releaseArchive014)) {
+    pass("docs.release-0.1.4", "0.1.4 archive still describes FileWisely as the only file workspace");
   } else {
-    fail("docs.release-0.1.4", "0.1.4 notes must describe FileWisely and keep older editor names out of open-file instructions");
+    fail("docs.release-0.1.4", "0.1.4 archive must describe FileWisely and keep older editor names out of open-file instructions");
   }
 }
 

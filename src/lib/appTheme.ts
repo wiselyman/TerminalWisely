@@ -83,16 +83,16 @@ export function terminalThemeFor(theme: AppTheme): XtermTheme {
   if (theme === "light") {
     return {
       background: "#ffffff",
-      foreground: "#1f2328",
-      cursor: "#0969da",
-      selectionBackground: "#0969da44",
+      foreground: "#1c2430",
+      cursor: "#3b7aef",
+      selectionBackground: "#3b7aef44",
     };
   }
   return {
-    background: "#0d1117",
-    foreground: "#e6edf3",
-    cursor: "#58a6ff",
-    selectionBackground: "#264f78",
+    background: "#14181f",
+    foreground: "#eef1f6",
+    cursor: "#6ea0ff",
+    selectionBackground: "#2a3f66",
   };
 }
 

@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDesktopStore } from "../../stores/desktopStore";
 import { getDesktopAppsForTarget } from "./desktopApps";
@@ -64,32 +63,5 @@ export function DesktopDock({
         );
       })}
     </nav>
-  );
-}
-
-export function DesktopClock() {
-  const { i18n, t } = useTranslation("tools");
-  const [now, setNow] = useState(() => new Date());
-
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 30_000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  const time = now.toLocaleTimeString(i18n.language, {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  const day = now.toLocaleDateString(i18n.language, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-
-  return (
-    <time className="host-desktop-clock" dateTime={now.toISOString()} aria-label={t("desktop.clockAria")}>
-      <span className="host-desktop-clock-day">{day}</span>
-      <span className="host-desktop-clock-time">{time}</span>
-    </time>
   );
 }

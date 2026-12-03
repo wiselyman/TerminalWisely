@@ -8,8 +8,8 @@ test("Pinned Local Desktop opens its Terminal app without a Terminal tab", async
   await expect(page.getByTestId("home-host-directory")).toBeVisible();
   await expect(page.getByTestId("home-terminal-tab")).toHaveCount(0);
 
-  await page.getByTestId("local-desktop-tab").click();
-  await expect(page.getByTestId("local-desktop-tab")).toBeVisible();
+  await page.getByTestId("local-desktop-button").click();
+  await expect(page.getByTestId("local-desktop-button")).toBeVisible();
   await expect(page.getByTestId("host-desktop-panel")).toBeVisible();
   await page.getByTestId("dock-app-terminal").click();
   await expect(page.getByTestId("desktop-terminal-host")).toBeVisible();
@@ -688,7 +688,7 @@ test("EditorWisely keeps saved contents when the document is closed and reopened
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("after save");
   await page.keyboard.press("ControlOrMeta+S");
-  await expect(page.locator(".editorwisely-toolbar")).toContainText("Saved", { timeout: 3000 });
+  await expect(page.getByTestId("editorwisely-save")).not.toHaveClass(/dirty/, { timeout: 3000 });
   await expect.poll(() => api.getLocalText("/tmp/editor-persist.txt"))
     .toBe("after save");
 
@@ -765,7 +765,7 @@ test("EditorWisely saves a writable local file from the keyboard shortcut", asyn
     .toBe("/tmp/editor-autosave.txt");
   await expect.poll(async () => (await api.getLastLocalBytesWrite())?.base64)
     .toBe("YWZ0ZXI=");
-  await expect(page.locator(".editorwisely-toolbar")).toContainText("Saved");
+  await expect(page.getByTestId("editorwisely-save")).not.toHaveClass(/dirty/);
   await page.getByRole("button", { name: "Find and replace" }).click();
   const findButton = page.locator(".cm-search button[name=next]");
   await expect(findButton).toBeVisible();
@@ -794,7 +794,7 @@ test("EditorWisely keeps an autosave failure visible without retrying the same t
   await expect(page.getByRole("alert")).toContainText("Mock local write failed", { timeout: 3000 });
   await page.waitForTimeout(1200);
   await expect(page.getByRole("alert")).toContainText("Mock local write failed", { timeout: 3000 });
-  await expect(page.locator(".editorwisely-toolbar")).toContainText("Unsaved changes");
+  await expect(page.getByTestId("editorwisely-save")).toHaveClass(/dirty/);
 });
 
 test("EditorWisely preserves a failed local edit and offers Save As", async ({ page }) => {

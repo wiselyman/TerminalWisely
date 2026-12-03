@@ -41,8 +41,8 @@ test.describe("App shell & welcome", () => {
     await expect(page.locator('[data-tab-kind="ssh"]')).toHaveCount(1);
 
     await page.getByTestId("home-directory-button").click();
-    await page.getByTestId("local-desktop-tab").click();
-    await expect(page.getByTestId("local-desktop-tab")).toBeVisible();
+    await page.getByTestId("local-desktop-button").click();
+    await expect(page.getByTestId("local-desktop-button")).toBeVisible();
     await expect(page.getByTestId("home-terminal-tab")).toHaveCount(0);
     await expect(page.locator('[data-tab-kind="ssh"]')).toHaveCount(1);
 

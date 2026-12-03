@@ -18,18 +18,18 @@ test.describe("UI visual baselines", () => {
     await (await twE2e(page)).openHomeDirectory();
     const directory = page.getByTestId("home-host-directory");
     await expect(page.getByTestId("home-local-host-card")).toHaveCount(0);
-    await expect(page.getByTestId("local-desktop-tab")).toBeVisible();
+    await expect(page.getByTestId("local-desktop-button")).toBeVisible();
     await expect(page.getByTestId("home-terminal-tab")).toHaveCount(0);
     const bounds = await directory.boundingBox();
     expect(bounds).not.toBeNull();
     expect(Math.round(bounds!.y + bounds!.height)).toBe(720);
     await expect.poll(() => directory.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     const darkCanvas = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--tw-canvas").trim());
-    expect(darkCanvas).toBe("#0c1118");
+    expect(darkCanvas).toBe("#12151b");
 
     await setTheme(page, "light");
     const lightCanvas = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--tw-canvas").trim());
-    expect(lightCanvas).toBe("#f3f5f8");
+    expect(lightCanvas).toBe("#e6e9ec");
   });
 
   test("MarkWisely writing surface remains legible in both app themes", async ({ page }) => {
@@ -63,7 +63,7 @@ test.describe("UI visual baselines", () => {
     await (await twE2e(page)).openHomeDirectory();
     await expect(page.getByTestId("home-host-directory")).toBeVisible();
     await expect(page.getByTestId("home-local-host-card")).toHaveCount(0);
-    await expect(page.getByTestId("local-desktop-tab")).toBeVisible();
+    await expect(page.getByTestId("local-desktop-button")).toBeVisible();
     await expect(page.getByTestId("home-terminal-tab")).toHaveCount(0);
     for (const theme of themes) {
       await setTheme(page, theme);
@@ -84,9 +84,6 @@ test.describe("UI visual baselines", () => {
     await expect(page.getByTestId("host-desktop-panel")).toBeVisible();
     await expect(page.locator(".sidebar-shell")).toBeHidden();
     await expect(page.locator(".terminal-view-connecting")).toHaveCount(0, { timeout: 10_000 });
-    await page.addStyleTag({
-      content: '[data-testid="host-desktop-panel"] .host-desktop-menubar time { visibility: hidden !important; }',
-    });
     for (const theme of themes) {
       await setTheme(page, theme);
       await expect(page).toHaveScreenshot(`hosts-${theme}.png`, {
@@ -154,14 +151,7 @@ test.describe("UI visual baselines", () => {
     await api.openLocalFsPanel();
     await expect(page.getByTestId("host-desktop-panel")).toBeVisible();
     await expect(page.getByTestId("host-file-manager-panel")).toBeVisible();
-    const desktopClock = page.locator(".host-desktop-clock");
-    await desktopClock.evaluate((clock) => {
-      clock.style.width = "140px";
-      clock.style.minWidth = "140px";
-      clock.style.flex = "0 0 140px";
-      clock.style.height = "30px";
-    });
-    await page.addStyleTag({ content: ".host-desktop-clock { visibility: hidden !important; }" });
+    await expect(page.locator(".host-desktop-menubar")).toHaveCount(0);
     for (const theme of themes) {
       await setTheme(page, theme);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);

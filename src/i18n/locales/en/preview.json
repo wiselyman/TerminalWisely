@@ -57,6 +57,8 @@
   "minimizeToDock": "Minimize to dock",
   "closeFileTitle": "Close MarkWisely",
   "opening": "Opening file…",
+  "openingPdf": "Opening PDF…",
+  "loadingPreview": "Loading preview…",
   "statusUnsaved": "Unsaved",
   "statusTruncated": "Content truncated",
   "statusNeedsSudo": "Requires sudo",
