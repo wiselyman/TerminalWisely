@@ -1,10 +1,15 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { flushSync } from "react-dom";
 import { PanelLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { DesktopTarget } from "../../lib/desktopTarget";
 import { desktopTargetKey } from "../../lib/desktopTarget";
-import { drainFileWiselyOpen, peekFileWiselyOpenRevision, subscribeFileWiselyOpen } from "../../lib/fileWiselyOpen";
+import {
+  consumeFileWiselyPreferCollapsedTree,
+  drainFileWiselyOpen,
+  peekFileWiselyOpenRevision,
+  subscribeFileWiselyOpen,
+} from "../../lib/fileWiselyOpen";
 import { extensionOfPath, previewKindFromExtension } from "../../lib/fileType";
 import { fileWiselyViewForPath } from "../../lib/fileWiselyRouting";
 import { fileWiselyPreviewBase, fileWiselyRemoteTab, withFileWiselyPreviewMemory, type FileWiselyPreviewMemories } from "../../lib/fileWiselyPreviewSlot";
@@ -486,6 +491,11 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
       setOpeningPdfPath((current) => (current === path ? null : current));
     }
   };
+
+  useLayoutEffect(() => {
+    if (pendingOpenRevision === 0) return;
+    if (consumeFileWiselyPreferCollapsedTree()) setTreeOpen(false);
+  }, [pendingOpenRevision]);
 
   useEffect(() => {
     if (pendingOpenRevision === 0) return;

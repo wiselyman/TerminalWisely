@@ -4,6 +4,7 @@ import { setDesktopSurfaceHost } from "../../lib/desktopSurfaceHost";
 import { useDesktopStore } from "../../stores/desktopStore";
 import { DesktopDock } from "./DesktopDock";
 import { DesktopIcons } from "./DesktopIcons";
+import { DesktopSnapSeams } from "./DesktopSnapSeams";
 import type { DesktopTarget } from "../../lib/desktopTarget";
 
 type Props = {
@@ -13,7 +14,9 @@ type Props = {
 export function DesktopPanel({ target: _target }: Props) {
   const { t } = useTranslation("tools");
   const hasMaximizedApp = useDesktopStore((s) =>
-    Object.values(s.apps).some((app) => app.open && !app.minimized && app.maximized),
+    Object.values(s.apps).some(
+      (app) => app.open && !app.minimized && (app.maximized || app.snapped),
+    ),
   );
   const [dockRevealed, setDockRevealed] = useState(false);
   const hideDockTimer = useRef<number | null>(null);
@@ -69,6 +72,7 @@ export function DesktopPanel({ target: _target }: Props) {
           data-testid="host-desktop-surface"
         >
           <DesktopIcons />
+          <DesktopSnapSeams />
         </div>
         {hasMaximizedApp ? (
           <div

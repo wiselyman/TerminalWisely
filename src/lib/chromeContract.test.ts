@@ -19,7 +19,7 @@ describe("FileWisely Chrome document tabs", () => {
 
   it("connects the active tab to the content pane instead of drawing a boxed button", () => {
     const active = rule(tabCss, ".editorwisely-tab.active");
-    expect(active).toContain("background:var(--tw-bg)");
+    expect(active).toContain("background:var(--tw-surface)");
     expect(active).toContain("border-radius:var(--tw-radius-md) var(--tw-radius-md) 0 0");
     expect(active).not.toContain("border:1px");
     expect(active).not.toContain("accent-muted");
@@ -41,8 +41,8 @@ describe("FileWisely Chrome document tabs", () => {
     expect(strip).not.toContain("width:100%");
 
     const shoulder = rule(tabCss, ".editorwisely-tab.active::before");
-    expect(shoulder).toContain("var(--tw-bg)");
-    expect(rule(tabCss, ".editorwisely-tab.active::after")).toContain("var(--tw-bg)");
+    expect(shoulder).toContain("var(--tw-surface)");
+    expect(rule(tabCss, ".editorwisely-tab.active::after")).toContain("var(--tw-surface)");
 
     const close = rule(tabCss, ".editorwisely-tab > button:last-child");
     expect(close).toContain("color:transparent");
@@ -77,8 +77,9 @@ describe("FileWisely Chrome document tabs", () => {
     expect(spacer).toContain("width: 0");
 
     const filesCss = readFileSync(resolve(root, "src/styles/files.css"), "utf8").replace(/\s+/g, "");
+    expect(filesCss).toContain(".desktop-app-window-head.has-visible-title{min-height:28px;height:28px;");
     expect(filesCss).toContain(
-      ".desktop-app-window-head.has-visible-title,.desktop-app-window-head.preview-panel-head:has(.filewisely-document-tabs){min-height:36px;height:36px;",
+      ".desktop-app-window-head.preview-panel-head:has(.filewisely-document-tabs){min-height:36px;height:36px;",
     );
   });
 });
@@ -114,11 +115,35 @@ describe("FileWisely preview status chrome", () => {
 
 describe("maximized desktop fill", () => {
   const desktopCss = readFileSync(resolve(root, "src/styles/desktop.css"), "utf8");
+  const appCss = readFileSync(resolve(root, "src/App.css"), "utf8");
+  const fileCss = readFileSync(resolve(root, "src/components/desktop/FileWiselyWindow.css"), "utf8");
+  const markCss = readFileSync(resolve(root, "src/components/desktop/MarkWiselyWindow.css"), "utf8");
 
   it("drops dock margin so a maximized window can reach the stage bottom", () => {
     const dock = rule(desktopCss, ".host-desktop-stage.has-maximized-app .host-desktop-dock");
     expect(dock).toContain("position: absolute");
     expect(dock).toMatch(/margin:\s*0/);
+  });
+
+  it("removes maximized Workbench boundary hairlines", () => {
+    const titlebar = rule(appCss, ".app-shell.desktop-app-chrome-mode .chrome-titlebar");
+    expect(titlebar.replace(/\s+/g, "")).toMatch(/border-bottom:\s*0/);
+
+    const body = rule(
+      desktopCss,
+      ".host-desktop-surface .desktop-app-float.is-maximized .desktop-app-window-body",
+    );
+    expect(body).toContain("background: var(--tw-surface)");
+
+    const embedded = rule(
+      fileCss,
+      ".host-desktop-surface .desktop-app-float.is-maximized .filewisely-content .desktop-app-embedded-actions",
+    );
+    expect(embedded.replace(/\s+/g, "")).toMatch(/border-bottom:\s*0/);
+
+    expect(markCss.replace(/\s+/g, "")).toMatch(
+      /\.markwisely-editor\.vditor\{[^}]*border:(none|0)/,
+    );
   });
 });
 
@@ -178,10 +203,10 @@ describe("desktop floating window radius", () => {
     expect(floatBase).toMatch(/border-radius:\s*(12px|14px|var\(--tw-radius-lg\)|var\(--tw-radius-xl\))/);
 
     expect(desktopCss).toMatch(
-      /\.host-desktop-surface\s+\.desktop-app-float\s+\.preview-float-window\s*,\s*\.host-desktop-surface\s+\.desktop-app-float\.is-maximized\s+\.preview-float-window\s*\{\s*width:\s*100%;\s*height:\s*100%;\s*max-width:\s*none;\s*max-height:\s*none;\s*min-width:\s*0;\s*min-height:\s*0;\s*\}/,
+      /\.host-desktop-surface\s+\.desktop-app-float\s+\.preview-float-window\s*,\s*\.host-desktop-surface\s+\.desktop-app-float\.is-maximized\s+\.preview-float-window\s*,\s*\.host-desktop-surface\s+\.desktop-app-float\.is-snapped\s+\.preview-float-window\s*\{\s*width:\s*100%;\s*height:\s*100%;\s*max-width:\s*none;\s*max-height:\s*none;\s*min-width:\s*0;\s*min-height:\s*0;\s*\}/,
     );
     expect(desktopCss).toMatch(
-      /\.host-desktop-surface\s+\.desktop-app-float\.is-maximized\s+\.preview-float-window\s*\{\s*border:\s*0;\s*box-shadow:\s*none;\s*border-radius:\s*0;\s*\}/,
+      /\.host-desktop-surface\s+\.desktop-app-float\.is-maximized\s+\.preview-float-window\s*,\s*\.host-desktop-surface\s+\.desktop-app-float\.is-snapped\s+\.preview-float-window\s*\{\s*border:\s*0;\s*box-shadow:\s*none;\s*border-radius:\s*0;\s*\}/,
     );
   });
 });

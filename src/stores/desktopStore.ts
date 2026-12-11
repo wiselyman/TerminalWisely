@@ -5,6 +5,7 @@ import {
   subscribeWorkspacePanelWidth,
 } from "../lib/workspacePanelWidth";
 import { bindDesktopAi, parkDesktopAi } from "../lib/desktopAiBridge";
+import type { NormalizedSnapPlacement } from "../lib/desktopSnapLayouts";
 import type { DesktopWindowFrame } from "../lib/desktopWindowFrame";
 import { desktopTargetKey, isSshDesktopTarget, type DesktopTarget } from "../lib/desktopTarget";
 import { useBrowserStore } from "./browserStore";
@@ -26,6 +27,8 @@ export interface DesktopAppWindow {
   minimized: boolean;
   /** When true, the float fills the desktop surface (not the sidebar). */
   maximized: boolean;
+  /** When true, the float is locked to a snap partition (no drag/resize). */
+  snapped: boolean;
 }
 
 type AppsState = Record<DesktopAppId, DesktopAppWindow>;
@@ -34,6 +37,7 @@ const idleApp = (): DesktopAppWindow => ({
   open: false,
   minimized: false,
   maximized: false,
+  snapped: false,
 });
 
 function idleApps(): AppsState {
@@ -60,6 +64,7 @@ export function cloneDesktopApps(
       open: !!win.open,
       minimized: !!win.minimized,
       maximized: !!win.maximized,
+      snapped: !!win.snapped,
     };
   }
   return next;
@@ -81,6 +86,8 @@ interface DesktopState {
   apps: AppsState;
   /** Surface-relative rectangles. Missing means "center on next open". */
   frames: Partial<Record<DesktopAppId, DesktopWindowFrame>>;
+  /** Unit rectangles for snapped tiles (fill after Dock is covered). */
+  snapPlacements: Partial<Record<DesktopAppId, NormalizedSnapPlacement>>;
   /** Bumps on every drag/resize so the browser layer can follow. */
   frameRevision: number;
   /** Last-focused last; used for windowed z-index. */
@@ -97,6 +104,8 @@ interface DesktopState {
   restoreApp: (app: DesktopAppId) => void;
   closeApp: (app: DesktopAppId) => void;
   setAppMaximized: (app: DesktopAppId, maximized: boolean) => void;
+  setAppSnapped: (app: DesktopAppId, placement: NormalizedSnapPlacement | null) => void;
+  patchSnapPlacements: (placements: Partial<Record<DesktopAppId, NormalizedSnapPlacement>>) => void;
   setAppFrame: (app: DesktopAppId, frame: DesktopWindowFrame) => void;
   focusApp: (app: DesktopAppId) => void;
   /** Dock click: launch, restore, or focus. */
@@ -108,6 +117,7 @@ interface DesktopState {
     focusOrder: DesktopAppId[];
     filesTab: "files" | "find";
     frames?: Partial<Record<DesktopAppId, DesktopWindowFrame>>;
+    snapPlacements?: Partial<Record<DesktopAppId, NormalizedSnapPlacement>>;
   }) => void;
 }
 
@@ -123,6 +133,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => {
   const targetSnapshots = new Map<string, {
     apps: AppsState;
     frames: Partial<Record<DesktopAppId, DesktopWindowFrame>>;
+    snapPlacements: Partial<Record<DesktopAppId, NormalizedSnapPlacement>>;
     focusOrder: DesktopAppId[];
     filesTab: "files" | "find";
   }>();
@@ -133,6 +144,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => {
     targetSnapshots.set(desktopTargetKey(state.target), {
       apps: cloneDesktopApps(state.apps),
       frames: { ...state.frames },
+      snapPlacements: { ...state.snapPlacements },
       focusOrder: [...state.focusOrder],
       filesTab: state.filesTab,
     });
@@ -149,6 +161,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => {
     width: readWorkspacePanelWidth(),
     apps: idleApps(),
     frames: {},
+    snapPlacements: {},
     frameRevision: 0,
     focusOrder: [],
     filesTab: "files",
@@ -181,6 +194,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => {
         sessionId: isSshDesktopTarget(target) ? target.sessionId : null,
         apps: saved ? cloneDesktopApps(saved.apps) : idleApps(),
         frames: saved ? { ...saved.frames } : {},
+        snapPlacements: saved ? { ...saved.snapPlacements } : {},
         focusOrder: saved ? [...saved.focusOrder] : [],
         filesTab: saved?.filesTab ?? "files",
         frameRevision: get().frameRevision + 1,
@@ -214,6 +228,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => {
         sessionId: null,
         apps: idleApps(),
         frames: {},
+        snapPlacements: {},
         focusOrder: [],
         filesTab: "files",
       });
@@ -231,16 +246,58 @@ export const useDesktopStore = create<DesktopState>((set, get) => {
     setAppMaximized: (app, maximized) => {
       const win = get().apps[app];
       if (!win.open) return;
+      const snapPlacements = { ...get().snapPlacements };
+      delete snapPlacements[app];
       set({
         apps: patchApp(get().apps, app, {
           maximized,
           minimized: false,
+          snapped: false,
         }),
+        snapPlacements,
         focusOrder: bringToFront(get().focusOrder, app),
       });
     },
 
+    setAppSnapped: (app, placement) => {
+      const win = get().apps[app];
+      if (!win.open) return;
+      const snapPlacements = { ...get().snapPlacements };
+      if (placement) snapPlacements[app] = placement;
+      else delete snapPlacements[app];
+      set({
+        apps: patchApp(get().apps, app, {
+          snapped: !!placement,
+          maximized: false,
+          minimized: false,
+          open: true,
+        }),
+        snapPlacements,
+        focusOrder: bringToFront(get().focusOrder, app),
+        frameRevision: get().frameRevision + 1,
+      });
+    },
+
+    patchSnapPlacements: (placements) => {
+      const snapPlacements = { ...get().snapPlacements, ...placements };
+      let apps = get().apps;
+      for (const id of Object.keys(placements) as DesktopAppId[]) {
+        if (!apps[id]?.open) continue;
+        apps = patchApp(apps, id, {
+          snapped: true,
+          maximized: false,
+          minimized: false,
+        });
+      }
+      set({
+        apps,
+        snapPlacements,
+        frameRevision: get().frameRevision + 1,
+      });
+    },
+
     setAppFrame: (app, frame) => {
+      if (get().apps[app]?.snapped) return;
       set({
         frames: { ...get().frames, [app]: frame },
         frameRevision: get().frameRevision + 1,
@@ -267,7 +324,13 @@ export const useDesktopStore = create<DesktopState>((set, get) => {
             open: true,
             minimized: false,
             maximized: false,
+            snapped: false,
           }),
+          snapPlacements: (() => {
+            const next = { ...get().snapPlacements };
+            delete next.files;
+            return next;
+          })(),
           focusOrder: bringToFront(get().focusOrder, "files"),
         });
         if (sessionId) {
@@ -288,7 +351,13 @@ export const useDesktopStore = create<DesktopState>((set, get) => {
             open: true,
             minimized: false,
             maximized: false,
+            snapped: false,
           }),
+          snapPlacements: (() => {
+            const next = { ...get().snapPlacements };
+            delete next.processes;
+            return next;
+          })(),
           focusOrder: bringToFront(get().focusOrder, "processes"),
         });
         useTaskManagerStore.setState({ open: true });
@@ -301,24 +370,32 @@ export const useDesktopStore = create<DesktopState>((set, get) => {
         app === "aiLinux" ||
         app === "filewisely"
       ) {
+        const snapPlacements = { ...get().snapPlacements };
+        delete snapPlacements[app];
         set({
           apps: patchApp(get().apps, app, {
             open: true,
             minimized: false,
             maximized: false,
+            snapped: false,
           }),
+          snapPlacements,
           focusOrder: bringToFront(get().focusOrder, app),
         });
         if (app === "aiLinux" && sessionId) bindDesktopAi(sessionId);
         return;
       }
 
+      const snapPlacements = { ...get().snapPlacements };
+      delete snapPlacements.browser;
       set({
         apps: patchApp(get().apps, "browser", {
           open: true,
           minimized: false,
           maximized: false,
+          snapped: false,
         }),
+        snapPlacements,
         focusOrder: bringToFront(get().focusOrder, "browser"),
       });
       void useBrowserStore.getState().openForTarget(target);
@@ -328,8 +405,15 @@ export const useDesktopStore = create<DesktopState>((set, get) => {
       if (app === "browser" && get().target) {
         void useBrowserStore.getState().minimize();
       }
+      const snapPlacements = { ...get().snapPlacements };
+      delete snapPlacements[app];
       set({
-        apps: patchApp(get().apps, app, { minimized: true, maximized: false }),
+        apps: patchApp(get().apps, app, {
+          minimized: true,
+          maximized: false,
+          snapped: false,
+        }),
+        snapPlacements,
       });
     },
 
@@ -362,12 +446,16 @@ export const useDesktopStore = create<DesktopState>((set, get) => {
       } else if (app === "aiLinux") {
         if (isSshDesktopTarget(target)) parkDesktopAi();
       }
+      const snapPlacements = { ...get().snapPlacements };
+      delete snapPlacements[app];
       set({
         apps: patchApp(get().apps, app, {
           open: false,
           minimized: false,
           maximized: false,
+          snapped: false,
         }),
+        snapPlacements,
         focusOrder: get().focusOrder.filter((id) => id !== app),
       });
     },
@@ -392,6 +480,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => {
       set({
         apps,
         frames: ui.frames ? { ...ui.frames } : {},
+        snapPlacements: ui.snapPlacements ? { ...ui.snapPlacements } : {},
         focusOrder: [...ui.focusOrder],
         filesTab: ui.filesTab,
       });
@@ -440,7 +529,13 @@ export function syncDesktopBrowserFromStore() {
         open: false,
         minimized: false,
         maximized: false,
+        snapped: false,
       }),
+      snapPlacements: (() => {
+        const next = { ...desktop.snapPlacements };
+        delete next.browser;
+        return next;
+      })(),
       focusOrder: desktop.focusOrder.filter((id) => id !== "browser"),
     });
     return;
@@ -453,6 +548,7 @@ export function syncDesktopBrowserFromStore() {
           open: true,
           minimized: nextMin,
           maximized: cur.maximized,
+          snapped: nextMin ? false : cur.snapped,
         }),
         focusOrder: cur.open
           ? desktop.focusOrder

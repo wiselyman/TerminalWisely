@@ -25,4 +25,20 @@ test.describe("SSH connection UI", () => {
     const req = await api.getLastCreateSsh();
     expect(req).toBeTruthy();
   });
+
+  test("burst clicks on a saved host open only one SSH session", async ({ page }) => {
+    const api = await twE2e(page);
+    await api.openHomeDirectory();
+    const card = page.getByTestId("home-host-card-e2e-conn-1");
+    const before = await api.getCreateSshCallCount();
+    // Double-click used to open host / host (1); dedupe keeps a single connect_saved.
+    await card.dblclick();
+    await expect.poll(async () => api.getCreateSshCallCount()).toBe(before + 1);
+    await expect(page.getByTestId("host-desktop-panel")).toBeVisible();
+    // Hydrated mock session may already occupy the bar; the saved-host open must not mint (1).
+    await expect(page.locator(".tab-bar .tab").filter({ hasText: "E2E Test Host" })).toHaveCount(1);
+    await expect(page.locator(".tab-bar .tab").filter({ hasText: "E2E Test Host (1)" })).toHaveCount(0);
+    await page.waitForTimeout(400);
+    expect(await api.getCreateSshCallCount()).toBe(before + 1);
+  });
 });

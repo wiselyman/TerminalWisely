@@ -63,17 +63,20 @@ test.describe("Local FS panel", () => {
     await expect(file).toBeVisible();
     await file.dblclick();
 
+    const filesPanel = page.getByTestId("host-file-manager-panel");
     const editor = page.getByTestId("editorwisely-window");
     await expect(editor).toBeVisible();
     await expect(editor).toHaveAttribute("data-maximized", "false");
-    await expect(editor.getByTestId("editorwisely-tree")).toBeVisible();
     const treeToggle = editor.getByTestId("editorwisely-tree-toggle");
-    await expect(treeToggle).toHaveAttribute("aria-pressed", "true");
-    await treeToggle.click();
     await expect(treeToggle).toHaveAttribute("aria-pressed", "false");
     await expect(editor.getByTestId("editorwisely-tree")).toHaveCount(0);
     await treeToggle.click();
+    await expect(treeToggle).toHaveAttribute("aria-pressed", "true");
     await expect(editor.getByTestId("editorwisely-tree")).toBeVisible();
+    const filesBox = await filesPanel.boundingBox();
+    const editorBox = await editor.boundingBox();
+    expect(filesBox && editorBox).toBeTruthy();
+    expect(filesBox!.x === editorBox!.x && filesBox!.y === editorBox!.y).toBe(false);
     await editor.getByTestId("editorwisely-maximize").click();
     await expect(editor).toHaveAttribute("data-maximized", "true");
     await page.getByTestId("editorwisely-maximize").click();
@@ -104,7 +107,8 @@ test.describe("Local FS panel", () => {
     const editor = page.getByTestId("editorwisely-window");
     await expect(editor).toBeVisible();
     await expect(editor).toHaveAttribute("data-maximized", "false");
-    await expect(editor.getByTestId("editorwisely-tree")).toBeVisible();
+    await expect(editor.getByTestId("editorwisely-tree-toggle")).toHaveAttribute("aria-pressed", "false");
+    await expect(editor.getByTestId("editorwisely-tree")).toHaveCount(0);
     await expect(editor.getByTestId("editorwisely-editor").locator(".cm-content"))
       .toHaveText("remote text");
   });

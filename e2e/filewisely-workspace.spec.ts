@@ -66,6 +66,9 @@ test.describe("FileWisely welcome and workspace", () => {
     await treeFile(page, "wide-note.md").click();
     const editor = page.getByTestId("markwisely-editor-view");
     await expect(editor.locator(".vditor-ir")).toBeVisible({ timeout: 30_000 });
+    await expect(editor.locator(".vditor-ir")).toContainText("use the editor width");
+    await expect(page.getByTestId("markwisely-statistics")).toContainText(/\d+\s*words/);
+    await expect.poll(async () => (await editor.locator(".vditor-ir").boundingBox())?.height ?? 0).toBeGreaterThan(120);
     await page.setViewportSize({ width: 1600, height: 1000 });
     await expect.poll(async () => {
       const host = await editor.boundingBox();
@@ -97,6 +100,30 @@ test.describe("FileWisely file tree", () => {
     await expect(treeDirectory(page, "tree-a")).toHaveAttribute("aria-expanded", "true");
     await expect(treeFile(page, "alpha.txt")).toBeVisible();
     expect(await api.getLocalDirectoryListCount("/tmp")).toBe(1);
+  });
+
+  test("offers Files-aligned actions from the Workbench tree and collapses expanded folders", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openHome();
+    await api.seedLocalDirectory("/tmp/menu-tree");
+    await api.seedLocalText("/tmp/menu-tree/note.txt", "menu note");
+    await openLocalFileWisely(page);
+
+    await treeDirectory(page, "menu-tree").click();
+    await expect(treeFile(page, "note.txt")).toBeVisible();
+    await expect(treeDirectory(page, "menu-tree")).toHaveAttribute("aria-expanded", "true");
+
+    await treeFile(page, "note.txt").click({ button: "right" });
+    const menu = page.getByRole("menu", { name: "Remote file actions" });
+    await expect(menu.getByRole("menuitem", { name: "Rename" })).toBeVisible({ timeout: 1_000 });
+    await expect(menu.getByRole("menuitem", { name: "Delete" })).toBeVisible({ timeout: 1_000 });
+    await expect(menu.getByRole("menuitem", { name: "Duplicate" })).toBeVisible({ timeout: 1_000 });
+    await page.keyboard.press("Escape");
+
+    await page.getByTestId("editorwisely-tree-collapse-all").click();
+    await expect(treeDirectory(page, "menu-tree")).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByTestId("editorwisely-tree").getByTestId("local-fs-path-breadcrumb")).toBeVisible();
   });
 
   test("shows the contents of a folder whose listing resolves to another path", async ({ page }) => {
@@ -257,6 +284,9 @@ test.describe("FileWisely file tree", () => {
     await page.getByTestId("local-fs-tool").click();
     await api.simulateLocalFileOpen("/tmp/many/item-200.txt");
 
+    const win = page.getByTestId("editorwisely-window");
+    await expect(win.getByTestId("editorwisely-tree-toggle")).toHaveAttribute("aria-pressed", "false");
+    await win.getByTestId("editorwisely-tree-toggle").click();
     const tree = page.getByTestId("editorwisely-tree");
     const activeRow = treeFile(page, "item-200.txt");
     await expect(activeRow).toHaveClass(/is-active/);
@@ -317,8 +347,9 @@ test.describe("FileWisely file tree", () => {
 
     const tree = page.getByTestId("editorwisely-tree");
     const rootLabel = tree.getByTestId("editorwisely-tree-root");
-    await expect(rootLabel).toHaveText("tmp");
-    await expect(rootLabel).toHaveAttribute("title", "/tmp");
+    const currentCrumb = () => rootLabel.locator(".local-fs-crumb.is-current");
+    await expect(currentCrumb()).toHaveText("tmp");
+    await expect(currentCrumb()).toHaveAttribute("title", "/tmp");
 
     await tree.getByTestId("editorwisely-tree-choose-folder").click();
     const picker = page.getByRole("dialog", { name: "Choose folder" });
@@ -326,12 +357,12 @@ test.describe("FileWisely file tree", () => {
     await picker.getByTestId("markwisely-folder-entry").filter({ hasText: "inner" }).click();
     await picker.getByTestId("markwisely-use-folder").click();
     await expect(picker).toHaveCount(0);
-    await expect(rootLabel).toHaveText("inner");
+    await expect(currentCrumb()).toHaveText("inner");
     await expect(treeFile(page, "leaf.txt")).toBeVisible();
     await expect(treeDirectory(page, "e2e-dir")).toHaveCount(0);
 
     await tree.getByTestId("editorwisely-tree-parent").click();
-    await expect(rootLabel).toHaveText("nav");
+    await expect(currentCrumb()).toHaveText("nav");
     await treeDirectory(page, "inner").click();
     await expect(treeFile(page, "leaf.txt")).toBeVisible();
 
@@ -346,7 +377,7 @@ test.describe("FileWisely file tree", () => {
     await expect(treeFile(page, "added-later.txt")).toHaveCount(0);
 
     await tree.getByTestId("editorwisely-tree-parent").click();
-    await expect(rootLabel).toHaveText("tmp");
+    await expect(currentCrumb()).toHaveText("tmp");
     await treeDirectory(page, "nav").click();
     await expect(treeFile(page, "added-later.txt")).toBeVisible();
     await expect(treeDirectory(page, "inner")).toHaveAttribute("aria-expanded", "false");
@@ -459,12 +490,23 @@ test.describe("FileWisely content chrome", () => {
     await treeFile(page, "toolbar-note.md").click();
     await expect(page.getByTestId("markwisely-editor-view")).toBeVisible();
 
+    await expect(page.getByTestId("markwisely-sidebar-toggle")).toHaveCount(0);
+    await expect(page.getByTestId("editorwisely-tree")).toBeVisible();
     const markdownTops = await page.evaluate(() => {
-      const ids = ["markwisely-sidebar-toggle", "markwisely-view-mode-toggle", "markwisely-document-actions", "markwisely-outline-toggle"];
+      const ids = ["markwisely-view-mode-toggle", "markwisely-document-actions", "markwisely-outline-toggle"];
       return ids.map((id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect().top ?? null);
     });
     expect(markdownTops.every((top) => top !== null)).toBe(true);
     expect(Math.max(...markdownTops as number[]) - Math.min(...markdownTops as number[])).toBeLessThanOrEqual(1);
+    const trailing = await page.evaluate(() => {
+      const cluster = document.querySelector(".markwisely-embedded-tools")?.getBoundingClientRect();
+      const content = document.querySelector(".filewisely-content")?.getBoundingClientRect();
+      if (!cluster || !content) return null;
+      return { clusterRight: cluster.right, contentRight: content.right, clusterLeft: cluster.left, contentMid: content.left + content.width / 2 };
+    });
+    expect(trailing).not.toBeNull();
+    expect(trailing!.clusterLeft).toBeGreaterThan(trailing!.contentMid);
+    expect(trailing!.contentRight - trailing!.clusterRight).toBeLessThanOrEqual(24);
 
     await treeFile(page, "toolbar-note.txt").click();
     const textTops = await page.evaluate(() => {

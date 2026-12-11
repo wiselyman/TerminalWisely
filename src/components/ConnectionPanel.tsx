@@ -13,6 +13,7 @@ import { focusManagedEntity } from "../stores/managedEntityStore";
 import { switchWorkspacePanel } from "../stores/workspacePanelSwitch";
 import { formatAppError } from "../lib/formatAppError";
 import { clampSidebarWidth } from "../lib/sidebarLayout";
+import { decideSavedHostOpen, savedServerKey } from "../lib/savedHostOpen";
 import { selectHostGroups, useEntityLayoutStore } from "../stores/entityLayoutStore";
 import { UNGROUPED_SECTION } from "../lib/entityListLayout";
 import { useAppUpdateStore } from "../stores/appUpdateStore";
@@ -43,10 +44,6 @@ const defaultRequest: SshConnectRequest = {
 type SshFormMode =
   | { kind: "create" }
   | { kind: "edit"; saved: SavedConnection };
-
-function savedServerKey(saved: SavedConnection): string {
-  return `${saved.username}@${saved.host}:${saved.port}`;
-}
 
 export function ConnectionPanel({
   cols,
@@ -253,7 +250,14 @@ export function ConnectionPanel({
   };
 
   const handleSavedConnect = async (saved: SavedConnection, openDesktop = false) => {
-    // Each host click opens a new SSH tab: bare name, then (1), (2), …
+    // Burst re-clicks while connecting focus the in-flight tab; ready tabs may still open another session.
+    const serverKey = savedServerKey(saved);
+    const decision = decideSavedHostOpen(useSessionStore.getState().tabs, serverKey);
+    if (decision.action === "focus") {
+      useSessionStore.getState().setActiveTab(decision.tabId);
+      afterSuccessfulConnect(openDesktop, decision.tabId);
+      return;
+    }
     if (saved.auth_method === "password" && !saved.has_password) {
       setSavedPasswordPrompt(saved);
       setOpenDesktopAfterPassword(openDesktop);

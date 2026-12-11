@@ -1,19 +1,20 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { ArrowUp, ChevronDown, ChevronRight, Eye, EyeOff, Folder, FolderOpen, RefreshCw } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronRight, Eye, EyeOff, Folder, FolderOpen, FoldVertical, RefreshCw } from "lucide-react";
 import { LocalFsEntryIcon } from "../LocalFsIcons";
+import { LocalFsPathBreadcrumb } from "../LocalFsPathBreadcrumb";
 import { listLocalDirectory, listLocalRoots } from "../../lib/localFsApi";
 import { desktopTargetKey, type DesktopTarget } from "../../lib/desktopTarget";
 import {
   directoryNamesBetween,
   isSameOrDescendantPath,
   sortTreeEntries,
-  treeFolderName,
   treeRootForActivePath,
 } from "../../lib/fileWiselyTree";
 import type { ListLocalDirectoryResult, LocalFsEntry } from "../../types";
 import { useSessionStore } from "../../stores/sessionStore";
+import { useFileWiselyTreeMenu } from "./useFileWiselyTreeMenu";
 
 /** A folder the user asked to browse; the nonce lets the same folder be requested again. */
 export type TreeRootRequest = { path: string; nonce: number };
@@ -77,6 +78,10 @@ export function EditorWiselyTree({ target, activePath, onOpen, onOpenIntent, wid
   // Bumped whenever the whole tree is replaced, so listings that started earlier are dropped.
   const generationRef = useRef(0);
   expandedRef.current = expanded;
+
+  const collapseAll = useCallback(() => {
+    setExpanded([]);
+  }, []);
 
   const listDirectory = useCallback(async (path: string | null): Promise<ListLocalDirectoryResult> => {
     if (sessionId === null) return listLocalDirectory(path, showHiddenRef.current);
@@ -284,6 +289,17 @@ export function EditorWiselyTree({ target, activePath, onOpen, onOpenIntent, wid
     void revealDirectory(entry.path);
   };
 
+  const { contextTargetPath, openEntryMenu, openBackgroundMenu, chrome: menuChrome } = useFileWiselyTreeMenu({
+    target,
+    onOpen,
+    onRefresh: () => { void refresh(); },
+  });
+
+  const onTreeBackgroundContextMenu = (event: ReactMouseEvent) => {
+    if (!root) return;
+    openBackgroundMenu(event, root.path);
+  };
+
   const renderDirectoryState = (path: string, depth: number) => {
     const style = { paddingLeft: `${14 + depth * 14}px` };
     if (errorsByPath[path]) return <div className="editorwisely-tree-message" style={style} role="alert">{errorsByPath[path]}</div>;
@@ -298,7 +314,7 @@ export function EditorWiselyTree({ target, activePath, onOpen, onOpenIntent, wid
     return <div className="editorwisely-tree-item" key={entry.path}>
       <button
         type="button"
-        className={`editorwisely-tree-row${entry.path === activePath ? " is-active" : ""}`}
+        className={`editorwisely-tree-row${entry.path === activePath ? " is-active" : ""}${entry.path === contextTargetPath ? " is-context-target" : ""}`}
         style={{ paddingLeft: `${8 + depth * 14}px` }}
         title={entry.path}
         aria-expanded={isDirectory ? isExpanded : undefined}
@@ -311,6 +327,7 @@ export function EditorWiselyTree({ target, activePath, onOpen, onOpenIntent, wid
           onOpenIntent?.(entry.path);
           onOpen(entry.path);
         }}
+        onContextMenu={(event) => { void openEntryMenu(event, entry); }}
       >
         {isDirectory ? isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} /> : <LocalFsEntryIcon kind="file" name={entry.name} />}
         {isDirectory ? <Folder size={14} /> : null}
@@ -321,10 +338,21 @@ export function EditorWiselyTree({ target, activePath, onOpen, onOpenIntent, wid
   });
 
   const hiddenLabel = t(showHidden ? "localFs.hideHidden" : "localFs.showHidden");
+  const collapseLabel = t("localFs.collapseAll");
   return <aside className="editorwisely-tree" data-testid="editorwisely-tree" aria-label={t("editor.treeTitle")} style={width ? { width } : undefined}>
     <header className="editorwisely-tree-head">
       {headerLeading}
-      <strong className="editorwisely-tree-root" data-testid="editorwisely-tree-root" title={root?.path}>{root ? treeFolderName(root.path) : t("editor.treeTitle")}</strong>
+      {root ? (
+        <div className="editorwisely-tree-breadcrumb" data-testid="editorwisely-tree-root">
+          <LocalFsPathBreadcrumb
+            path={root.path}
+            onNavigate={(next) => { void loadRoot(next); }}
+            onEdit={() => onChooseFolder?.(root.path)}
+          />
+        </div>
+      ) : (
+        <strong className="editorwisely-tree-root" data-testid="editorwisely-tree-root">{t("editor.treeTitle")}</strong>
+      )}
       <div className="editorwisely-tree-actions">
         <button
           type="button"
@@ -346,6 +374,15 @@ export function EditorWiselyTree({ target, activePath, onOpen, onOpenIntent, wid
         <button
           type="button"
           className="editorwisely-tree-action"
+          title={collapseLabel}
+          aria-label={collapseLabel}
+          data-testid="editorwisely-tree-collapse-all"
+          disabled={expanded.length === 0}
+          onClick={collapseAll}
+        ><FoldVertical size={14} aria-hidden="true" /></button>
+        <button
+          type="button"
+          className="editorwisely-tree-action"
           title={hiddenLabel}
           aria-label={hiddenLabel}
           aria-pressed={showHidden}
@@ -363,8 +400,18 @@ export function EditorWiselyTree({ target, activePath, onOpen, onOpenIntent, wid
         ><RefreshCw size={14} aria-hidden="true" /></button>
       </div>
     </header>
+    {menuChrome}
     {rootError ? <div className="editorwisely-tree-message" role="alert">{rootError}</div> : null}
     {!root && !rootError ? <div className="editorwisely-tree-message" role="status">{t("editor.loading")}</div> : null}
-    {root ? <div className="editorwisely-tree-list" ref={listRef} aria-busy={refreshing}><div className="editorwisely-tree-rows">{renderDirectoryState(root.path, 0)}{renderEntries(root.path, 0)}</div></div> : null}
+    {root ? (
+      <div
+        className="editorwisely-tree-list"
+        ref={listRef}
+        aria-busy={refreshing}
+        onContextMenu={onTreeBackgroundContextMenu}
+      >
+        <div className="editorwisely-tree-rows">{renderDirectoryState(root.path, 0)}{renderEntries(root.path, 0)}</div>
+      </div>
+    ) : null}
   </aside>;
 }

@@ -388,8 +388,9 @@ test.describe("Host desktop mode", () => {
     const headerActions = panel.getByTestId("markwisely-window-header-tools");
     const headerMenuTrigger = headerActions.getByTestId("markwisely-document-actions");
     await expect(headerMenuTrigger).toBeVisible();
-    await expect(headerActions.getByTestId("markwisely-sidebar-toggle")).toBeVisible();
+    await expect(headerActions.getByTestId("markwisely-sidebar-toggle")).toHaveCount(0);
     await expect(headerActions.getByTestId("markwisely-view-mode-toggle")).toBeVisible();
+    await expect(page.getByTestId("editorwisely-tree")).toBeVisible();
     await expect(panel.getByTestId("markwisely-save-status")).toBeHidden();
     await headerMenuTrigger.click();
     const headerMenu = panel.getByTestId("markwisely-action-menu");
@@ -419,10 +420,6 @@ test.describe("Host desktop mode", () => {
       page: getComputedStyle(surface.querySelector(".vditor-reset")!).backgroundColor,
     }));
     expect(canvasColors.surface).toBe(canvasColors.page);
-    await expect(panel.locator(".markwisely-sidebar")).toHaveCount(0);
-    await clickMarkWiselyMenuControl(page, "markwisely-sidebar-toggle");
-    await expect(panel.locator(".markwisely-sidebar")).toBeVisible();
-    await clickMarkWiselyMenuControl(page, "markwisely-sidebar-toggle");
     await expect(panel.locator(".markwisely-sidebar")).toHaveCount(0);
     const activeUnifiedTab = fileWindow.getByTestId("filewisely-document-tabs").getByRole("tab", { selected: true });
     await expect(activeUnifiedTab).toContainText("draft.md");
@@ -701,7 +698,7 @@ test.describe("Host desktop mode", () => {
     await expect(fileWindow).toHaveCount(0);
   });
 
-  test("MarkWisely browses, quick-opens, and searches Markdown within the selected host root", async ({ page }) => {
+  test("Workbench browses Markdown from the host directory tree without a second MarkWisely sidebar", async ({ page }) => {
     await gotoApp(page);
     const api = await twE2e(page);
     await api.openSshTab();
@@ -711,28 +708,22 @@ test.describe("Host desktop mode", () => {
     await page.getByRole("dialog", { name: "Choose folder" }).getByRole("button", { name: "Use this folder" }).click();
     await page.getByTestId("markwisely-file-entry").filter({ hasText: "guide.md" }).click();
 
-    const panel = page.getByTestId("markwisely-panel");
-    await clickMarkWiselyMenuControl(page, "markwisely-sidebar-toggle");
-    const sidebar = panel.getByTestId("markwisely-sidebar");
-    await expect(sidebar.getByTestId("markwisely-sidebar-file").filter({ hasText: "guide.md" })).toBeVisible();
-    await sidebar.getByTestId("markwisely-search").fill("gmd");
-    await expect(sidebar.getByTestId("markwisely-sidebar-file").filter({ hasText: "guide.md" })).toBeVisible();
-    await sidebar.getByTestId("markwisely-search").fill("UNIQUE_WYSIWYG_MARKER_42");
-    await sidebar.getByTestId("markwisely-search-start").click();
-    await expect(sidebar.getByTestId("markwisely-search-result").filter({ hasText: "guide.md" })).toBeVisible({ timeout: 30_000 });
-    await expect(sidebar.getByTestId("markwisely-search-result").filter({ hasText: "UNIQUE_WYSIWYG_MARKER_42" })).toBeVisible();
-    await sidebar.getByTestId("markwisely-search-result").filter({ hasText: "guide.md" }).click();
+    const tree = page.getByTestId("editorwisely-tree");
+    await expect(tree).toBeVisible();
+    await expect(tree.getByTestId("editorwisely-tree-file").filter({ hasText: "guide.md" })).toBeVisible();
+    await expect(page.getByTestId("markwisely-sidebar")).toHaveCount(0);
+    await expect(page.getByTestId("markwisely-sidebar-toggle")).toHaveCount(0);
     await expect(page.getByTestId("filewisely-document-tabs").getByRole("tab", { selected: true })).toContainText("guide.md");
-
-    await sidebar.getByRole("button", { name: "Choose workspace folder" }).click();
+    await tree.getByTestId("editorwisely-tree-choose-folder").click();
     const folderDialog = page.getByRole("dialog", { name: "Choose folder" });
     await folderDialog.getByTestId("markwisely-folder-entry").filter({ hasText: "logs" }).click();
     await folderDialog.getByRole("button", { name: "Use this folder" }).click();
-    await expect(sidebar.locator(".markwisely-sidebar-path")).toHaveText("e2e/logs");
-    await expect(sidebar.getByTestId("markwisely-sidebar-file").filter({ hasText: "guide.md" })).toHaveCount(0);
+    // Remote mock lists a flat fixture; assert the Workbench breadcrumb moved, not entry absence.
+    await expect(tree.locator(".local-fs-crumb.is-current")).toHaveAttribute("title", "/home/e2e/logs");
+    await expect(page.getByTestId("markwisely-sidebar")).toHaveCount(0);
   });
 
-  test("MarkWisely search results stay isolated when the active host changes", async ({ page }) => {
+  test("Workbench trees stay isolated when the active host changes", async ({ page }) => {
     await gotoApp(page);
     const api = await twE2e(page);
     await api.openSshTab();
@@ -741,23 +732,17 @@ test.describe("Host desktop mode", () => {
     await page.getByTestId("markwisely-open-document").click();
     await page.getByRole("dialog", { name: "Choose folder" }).getByRole("button", { name: "Use this folder" }).click();
     await page.getByTestId("markwisely-file-entry").filter({ hasText: "guide.md" }).click();
-
-    const sidebar = page.getByTestId("markwisely-sidebar");
-    await clickMarkWiselyMenuControl(page, "markwisely-sidebar-toggle");
-    await sidebar.getByTestId("markwisely-search").fill("UNIQUE_WYSIWYG_MARKER_42");
-    await sidebar.getByTestId("markwisely-search-start").click();
-    await expect(sidebar.getByTestId("markwisely-search-result")).toHaveCount(1);
+    await expect(page.getByTestId("editorwisely-tree-file").filter({ hasText: "guide.md" })).toBeVisible();
+    await expect(page.getByTestId("markwisely-sidebar")).toHaveCount(0);
 
     await api.openSecondSshTab();
-    await expect(page.getByTestId("markwisely-sidebar")).toHaveCount(0);
     await page.getByTestId("local-fs-tool").click();
     await page.getByTestId("dock-app-filewisely").click();
     await page.getByTestId("markwisely-open-document").click();
     await page.getByRole("dialog", { name: "Choose folder" }).getByRole("button", { name: "Use this folder" }).click();
     await page.getByTestId("markwisely-file-entry").filter({ hasText: "guide.md" }).click();
-    const nextHostSidebar = page.getByTestId("markwisely-sidebar");
-    await expect(nextHostSidebar).toBeVisible();
-    await expect(nextHostSidebar.getByTestId("markwisely-search-result")).toHaveCount(0);
+    await expect(page.getByTestId("editorwisely-tree")).toBeVisible();
+    await expect(page.getByTestId("markwisely-sidebar")).toHaveCount(0);
   });
 
   test("MarkWisely export offers styled HTML, PDF, and Word outputs", async ({ page }) => {
@@ -1472,5 +1457,131 @@ test.describe("Host desktop mode", () => {
     await expect(page.getByTestId("host-desktop-panel")).toBeVisible();
     await expect(page.getByTestId("host-file-manager-panel")).toBeVisible();
     await expect(page.getByTestId("file-manager-search")).toBeFocused();
+  });
+
+  test("maximized Workbench keeps snap layouts above the filled desktop", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openSshTab();
+    await page.getByTestId("local-fs-tool").click();
+    await page.getByTestId("dock-app-filewisely").click();
+
+    const panel = page.getByTestId("editorwisely-window");
+    await expect(panel).toBeVisible();
+    await page.getByTestId("editorwisely-maximize").click();
+    await expect(panel).toHaveAttribute("data-maximized", "true");
+    await expect(page.locator(".app-shell")).toHaveClass(/desktop-app-chrome-mode/);
+
+    const maximize = page.getByTestId("desktop-maximized-app-controls").getByTestId("editorwisely-maximize");
+    await maximize.hover();
+    const menu = page.getByTestId("desktop-snap-layouts");
+    await expect(menu).toBeVisible({ timeout: 3_000 });
+
+    const hit = await page.evaluate(() => {
+      const menuEl = document.querySelector<HTMLElement>('[data-testid="desktop-snap-layouts"]');
+      if (!menuEl) return null;
+      const box = menuEl.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const y = box.top + Math.min(24, box.height / 2);
+      const top = document.elementFromPoint(x, y);
+      return {
+        inMenu: Boolean(top?.closest('[data-testid="desktop-snap-layouts"]')),
+        tag: top?.tagName ?? null,
+        testId: (top as HTMLElement | null)?.closest("[data-testid]")?.getAttribute("data-testid") ?? null,
+      };
+    });
+    expect(hit).toBeTruthy();
+    expect(hit!.inMenu).toBe(true);
+  });
+
+  test("Snap layouts place the current window then fill the rest with another open app", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openSshTab();
+    await page.getByTestId("local-fs-tool").click();
+    await page.getByTestId("dock-app-files").click();
+    await page.getByTestId("dock-app-processes").click();
+
+    const files = page.getByTestId("host-file-manager-panel");
+    const processes = page.getByTestId("host-process-manager-panel");
+    await expect(files).toBeVisible();
+    await expect(processes).toBeVisible();
+    await expect(files).toHaveAttribute("data-maximized", "false");
+
+    // Bring Files to front so its maximize control is not covered by Processes.
+    await page.getByTestId("dock-app-files").click();
+    const maximize = files.getByTestId("host-file-manager-maximize");
+    await maximize.hover();
+    await expect(page.getByTestId("desktop-snap-layouts")).toBeVisible({ timeout: 3_000 });
+    await expect(page.getByTestId("desktop-snap-layouts")).toHaveAttribute("data-phase", "pick");
+
+    await page.locator('[data-testid="desktop-snap-cell"][data-layout="halves"][data-region="left"] button').click();
+
+    await expect(files).toHaveAttribute("data-maximized", "false");
+    await expect(page.getByTestId("desktop-snap-layouts")).toHaveAttribute("data-phase", "fill");
+    await expect(page.getByTestId("desktop-snap-fill-apps")).toBeVisible();
+    await expect(page.locator('[data-testid="desktop-snap-cell"][data-region="right"]')).toHaveAttribute("data-selected", "true");
+
+    await page.locator('[data-testid="desktop-snap-fill-app"][data-app="processes"]').click();
+
+    await expect(page.getByTestId("desktop-snap-layouts")).toHaveCount(0);
+    await expect(files).toHaveAttribute("data-snapped", "true");
+    await expect(processes).toHaveAttribute("data-snapped", "true");
+    await expect(files.getByTestId("desktop-window-resize-e")).toHaveCount(0);
+    await expect(processes.getByTestId("desktop-window-resize-e")).toHaveCount(0);
+    await expect(page.locator(".host-desktop-stage")).toHaveAttribute("data-maximized-app", "true");
+    await expect(page.getByTestId("host-desktop-dock")).toHaveAttribute("data-visible", "false");
+
+    const geometry = await page.evaluate(() => {
+      const stageEl = document.querySelector<HTMLElement>(".host-desktop-stage");
+      const filesEl = document.querySelector<HTMLElement>('[data-testid="host-file-manager-float"]');
+      const processesEl = document.querySelector<HTMLElement>('[data-testid="host-process-manager-float"]');
+      if (!stageEl || !filesEl || !processesEl) return null;
+      const stageBox = stageEl.getBoundingClientRect();
+      const filesBox = filesEl.getBoundingClientRect();
+      const processesBox = processesEl.getBoundingClientRect();
+      return {
+        stageWidth: stageBox.width,
+        stageHeight: stageBox.height,
+        stageBottom: stageBox.bottom,
+        filesLeft: filesBox.left - stageBox.left,
+        filesWidth: filesBox.width,
+        filesBottom: filesBox.bottom,
+        processesLeft: processesBox.left - stageBox.left,
+        processesWidth: processesBox.width,
+        processesBottom: processesBox.bottom,
+      };
+    });
+    expect(geometry).toBeTruthy();
+    expect(geometry!.filesLeft).toBeLessThan(8);
+    expect(geometry!.filesWidth).toBeGreaterThan(geometry!.stageWidth * 0.4);
+    expect(geometry!.filesWidth).toBeLessThan(geometry!.stageWidth * 0.6);
+    expect(geometry!.processesLeft).toBeGreaterThan(geometry!.stageWidth * 0.4);
+    expect(geometry!.processesWidth).toBeGreaterThan(geometry!.stageWidth * 0.4);
+    expect(Math.abs(geometry!.filesBottom - geometry!.stageBottom)).toBeLessThanOrEqual(2);
+    expect(Math.abs(geometry!.processesBottom - geometry!.stageBottom)).toBeLessThanOrEqual(2);
+
+    const seam = page.getByTestId("desktop-snap-seam");
+    await expect(seam).toBeVisible();
+    const seamBox = await seam.boundingBox();
+    expect(seamBox).toBeTruthy();
+    await page.mouse.move(seamBox!.x + seamBox!.width / 2, seamBox!.y + seamBox!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(seamBox!.x + seamBox!.width / 2 + 120, seamBox!.y + seamBox!.height / 2);
+    await page.mouse.up();
+    const afterDrag = await page.evaluate(() => {
+      const stageEl = document.querySelector<HTMLElement>(".host-desktop-stage");
+      const filesEl = document.querySelector<HTMLElement>('[data-testid="host-file-manager-float"]');
+      if (!stageEl || !filesEl) return null;
+      const stageBox = stageEl.getBoundingClientRect();
+      const filesBox = filesEl.getBoundingClientRect();
+      return filesBox.width / stageBox.width;
+    });
+    expect(afterDrag).toBeTruthy();
+    expect(afterDrag!).toBeGreaterThan(0.55);
+
+    await maximize.click();
+    await expect(files).toHaveAttribute("data-snapped", "false");
+    await expect(page.getByTestId("desktop-snap-layouts")).toHaveCount(0);
   });
 });

@@ -42,6 +42,37 @@ fn coreutils_child_path(bin_dir: &Path, parent_path: Option<&str>) -> String {
     }
 }
 
+fn strip_powershell_bom(body: &str) -> &str {
+    body.strip_prefix('\u{feff}').unwrap_or(body)
+}
+
+fn encode_powershell_command(body: &str) -> String {
+    use base64::Engine;
+    let bytes: Vec<u8> = body
+        .encode_utf16()
+        .flat_map(|unit| unit.to_le_bytes())
+        .collect();
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+/// Startup arguments for the local PowerShell process.
+///
+/// Alias cleanup is delivered as `-EncodedCommand` so an AllSigned or
+/// RemoteSigned policy cannot reject the unsigned `coreutils-aliases.ps1`.
+/// The process execution policy is left unchanged.
+fn windows_powershell_args(alias_body: Option<&str>) -> Vec<String> {
+    let mut args = vec!["-NoLogo".to_string()];
+    if let Some(body) = alias_body
+        .map(strip_powershell_bom)
+        .filter(|body| !body.trim().is_empty())
+    {
+        args.push("-NoExit".into());
+        args.push("-EncodedCommand".into());
+        args.push(encode_powershell_command(body));
+    }
+    args
+}
+
 #[cfg(windows)]
 fn bundled_coreutils_paths(app: &AppHandle) -> Option<(PathBuf, PathBuf)> {
     let resource_root = app.path().resource_dir().ok()?.join("windows-coreutils");
@@ -76,14 +107,18 @@ pub fn start(app: AppHandle, cols: u16, rows: u16) -> Result<String> {
     let shell = default_shell(host_platform(), std::env::var("SHELL").ok().as_deref());
     let mut command = CommandBuilder::new(shell);
     if host_platform() == HostPlatform::Windows {
-        command.arg("-NoLogo");
         #[cfg(windows)]
-        if let Some((bin, alias_script)) = bundled_coreutils_paths(&app) {
+        let alias_body = if let Some((bin, alias_script)) = bundled_coreutils_paths(&app) {
             let parent_path = std::env::var("PATH").ok();
             command.env("PATH", coreutils_child_path(&bin, parent_path.as_deref()));
-            command.arg("-NoExit");
-            command.arg("-File");
-            command.arg(alias_script);
+            std::fs::read_to_string(&alias_script).ok()
+        } else {
+            None
+        };
+        #[cfg(not(windows))]
+        let alias_body: Option<String> = None;
+        for arg in windows_powershell_args(alias_body.as_deref()) {
+            command.arg(arg);
         }
     }
     let child = pair.slave.spawn_command(command)?;
@@ -168,10 +203,22 @@ pub fn stop(id: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{coreutils_child_path, default_shell, HostPlatform};
+    use super::{coreutils_child_path, default_shell, windows_powershell_args, HostPlatform};
+    use base64::Engine;
     use portable_pty::{native_pty_system, CommandBuilder, PtySize};
     use std::io::Read;
     use std::path::Path;
+
+    fn decode_powershell_command(encoded: &str) -> String {
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .expect("startup command is standard base64");
+        let units = bytes
+            .chunks(2)
+            .map(|chunk| u16::from_le_bytes([chunk[0], chunk[1]]))
+            .collect::<Vec<_>>();
+        String::from_utf16(&units).expect("startup command is utf-16le")
+    }
 
     #[test]
     fn windows_uses_powershell() {
@@ -212,6 +259,41 @@ mod tests {
         assert_eq!(
             coreutils_child_path(Path::new("C:\\App\\bin"), None),
             "C:\\App\\bin"
+        );
+    }
+
+    #[test]
+    fn windows_powershell_without_alias_script_only_hides_the_logo() {
+        assert_eq!(windows_powershell_args(None), vec!["-NoLogo".to_string()]);
+    }
+
+    #[test]
+    fn windows_powershell_runs_alias_cleanup_without_a_script_file() {
+        let body = "\u{feff}$coreutilsNames = @(\r\n    'ls'\r\n)\r\n";
+        let args = windows_powershell_args(Some(body));
+        assert_eq!(
+            args[..3],
+            [
+                "-NoLogo".to_string(),
+                "-NoExit".to_string(),
+                "-EncodedCommand".to_string()
+            ]
+        );
+        assert_eq!(args.len(), 4);
+        assert_eq!(
+            decode_powershell_command(&args[3]),
+            "$coreutilsNames = @(\r\n    'ls'\r\n)\r\n"
+        );
+        assert!(!args
+            .iter()
+            .any(|arg| arg == "-File" || arg == "-ExecutionPolicy"));
+    }
+
+    #[test]
+    fn windows_powershell_ignores_an_empty_alias_script() {
+        assert_eq!(
+            windows_powershell_args(Some("\u{feff}  \r\n")),
+            vec!["-NoLogo".to_string()]
         );
     }
 

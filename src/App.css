@@ -383,6 +383,7 @@ body,
   align-items: stretch;
   height: var(--chrome-titlebar-height);
   background: var(--tab-strip-bg);
+  backdrop-filter: blur(var(--tw-chrome-blur)) saturate(1.35);
   border-bottom: 1px solid var(--tw-surface-2);
   user-select: none;
   -webkit-app-region: no-drag;
@@ -394,7 +395,7 @@ body,
 .app-shell.desktop-app-chrome-mode .chrome-sidebar-slot {
   width: auto;
   border-right: 0;
-  background: var(--tab-strip-bg);
+  background: var(--tw-surface);
 }
 
 .app-shell.desktop-app-chrome-mode .chrome-sidebar-controls,
@@ -423,12 +424,21 @@ body,
   height: 100%;
 }
 
+.app-shell.desktop-app-chrome-mode .chrome-titlebar {
+  /* Above maximized desktop floats (34000+) so snap menus stay clickable; below dialogs (36000). */
+  z-index: 35500;
+  overflow: visible;
+  background: var(--tw-surface);
+  border-bottom: 0;
+}
+
 .app-shell.desktop-app-chrome-mode .chrome-maximized-app-controls {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
+  overflow: visible;
   -webkit-app-region: drag;
   app-region: drag;
 }
@@ -438,10 +448,15 @@ body,
   min-height: var(--chrome-titlebar-height);
   height: var(--chrome-titlebar-height);
   padding: 0 10px;
+  overflow: visible;
+  background: var(--tw-surface);
+  backdrop-filter: none;
 }
 
 .app-shell.desktop-app-chrome-mode .chrome-maximized-app-controls .preview-panel-actions,
-.app-shell.desktop-app-chrome-mode .chrome-maximized-app-controls button {
+.app-shell.desktop-app-chrome-mode .chrome-maximized-app-controls button,
+.app-shell.desktop-app-chrome-mode .chrome-maximized-app-controls .desktop-snap-layouts-anchor,
+.app-shell.desktop-app-chrome-mode .chrome-maximized-app-controls .desktop-snap-layouts {
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }

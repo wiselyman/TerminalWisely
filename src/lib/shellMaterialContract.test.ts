@@ -40,6 +40,48 @@ describe("0.1.5 Dual shell material tokens", () => {
     expect(tokens).not.toMatch(/\[data-theme="light"\][\s\S]*--tw-border:\s*#d5dde8/);
   });
 
+  it("uses translucent light glass chrome and keeps Files toolbar layered", () => {
+    expect(tokens).toMatch(
+      /\[data-theme="light"\][\s\S]*--tw-titlebar-bg:\s*rgba\(\s*196,\s*204,\s*214,\s*0\.72\s*\)/,
+    );
+    expect(tokens).toMatch(
+      /\[data-theme="light"\][\s\S]*--tab-strip-bg:\s*rgba\(\s*186,\s*196,\s*206,\s*0\.78\s*\)/,
+    );
+    expect(tokens).not.toMatch(/\[data-theme="light"\][\s\S]*--tw-titlebar-bg:\s*#d8dde3/);
+    expect(tokens).not.toMatch(/\[data-theme="light"\][\s\S]*--tab-strip-bg:\s*#d2d7dd/);
+    expect(tokens).not.toMatch(/\[data-theme="light"\][\s\S]*--tw-titlebar-bg:\s*rgba\(246,\s*248,\s*251/);
+    expect(tokens).not.toMatch(/\[data-theme="light"\][\s\S]*--tab-strip-bg:\s*#e1e3e6/);
+
+    const previewHead = rule(filesCss, ".preview-panel-head");
+    expect(previewHead).toContain("background: var(--tw-glass)");
+    expect(previewHead).toContain("border-bottom: 1px solid var(--tw-chrome-hairline)");
+    expect(previewHead).toMatch(/backdrop-filter:\s*blur\(var\(--tw-chrome-blur\)\)\s*saturate\(1\.35\)/);
+    expect(previewHead).not.toContain("background: var(--tw-bg)");
+    expect(previewHead).not.toContain("background: var(--tw-surface)");
+    expect(previewHead).not.toContain("background: var(--tw-titlebar-bg)");
+
+    const heads = filesCss.replace(/\s+/g, " ");
+    expect(heads).not.toMatch(
+      /\.preview-panel-head,\s*\.local-fs-toolbar\s*\{[^}]*background:\s*var\(--tw-titlebar-bg\)/,
+    );
+    expect(heads).toMatch(
+      /\.local-fs-toolbar,\s*\.local-desktop-files-toolbar\s*\{[^}]*background:\s*var\(--tw-surface\)/,
+    );
+    expect(heads).toMatch(
+      /\.desktop-app-window-head\.has-visible-title\s*\{[^}]*height:\s*28px/,
+    );
+    expect(heads).not.toMatch(
+      /\.desktop-app-window-head\.has-visible-title\s*\{[^}]*height:\s*36px/,
+    );
+    expect(heads).toMatch(
+      /\.desktop-app-window-head\.preview-panel-head:has\(\.filewisely-document-tabs\)\s*\{[^}]*height:\s*36px/,
+    );
+
+    expect(desktopCss.replace(/\s+/g, " ")).toMatch(
+      /\.desktop-app-window-head\.preview-panel-head \{[^}]*background: var\(--tw-glass\);[^}]*backdrop-filter: blur\(var\(--tw-chrome-blur\)\) saturate\(1\.35\);/,
+    );
+  });
+
   it("provides a multi-layer stage atmosphere instead of a flat fill", () => {
     expect(tokens).toContain("--tw-stage-atmosphere:");
     expect(tokens).toMatch(/--tw-stage-atmosphere:\s*[^;]*radial-gradient/);
@@ -56,8 +98,27 @@ describe("0.1.5 shell window materials", () => {
     expect(floatBase).toMatch(/border-radius:\s*(14px|var\(--tw-radius-xl\)|var\(--tw-radius-lg\))/);
     expect(floatBase).toContain("var(--tw-elevated-shadow)");
     expect(floatBase).toContain("var(--tw-glass-border)");
-    expect(`${filesCss}\n${desktopCss}`).toMatch(
-      /backdrop-filter:\s*blur\(var\(--tw-chrome-blur\)\)/,
+    expect(floatBase).toContain("background: transparent");
+    expect(floatBase).not.toContain("background: var(--tw-glass)");
+    expect(floatBase).not.toMatch(/backdrop-filter:/);
+
+    const compacted = filesCss.replace(/\s+/g, " ");
+    expect(compacted).not.toMatch(
+      /\.preview-float-window,\s*\.local-fs-panel\s*\{[^}]*background:\s*var\(--tw-surface\)/,
+    );
+    expect(compacted).toMatch(
+      /\.local-fs-panel\s*\{[^}]*background:\s*var\(--tw-surface\)/,
+    );
+
+    const desktopHead = desktopCss.replace(/\s+/g, " ");
+    expect(desktopHead).toMatch(
+      /\.desktop-app-window-head\.preview-panel-head \{[^}]*background: var\(--tw-glass\);[^}]*backdrop-filter: blur\(var\(--tw-chrome-blur\)\) saturate\(1\.35\);/,
+    );
+
+    const bodyMatch = desktopCss.match(/(?:^|\n)\.desktop-app-window-body\s*\{([^}]*)\}/);
+    expect(bodyMatch, ".desktop-app-window-body").toBeTruthy();
+    expect((bodyMatch?.[1] ?? "").replace(/\s+/g, " ").trim()).toContain(
+      "background: var(--tw-surface)",
     );
   });
 });

@@ -1,5 +1,7 @@
 import {
   useLayoutEffect,
+  useRef,
+  useState,
   useSyncExternalStore,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -34,7 +36,11 @@ import {
   PreviewRestoreIcon,
 } from "../PreviewIcons";
 import { DESKTOP_APPS } from "./desktopApps";
+import { DesktopSnapLayoutsMenu } from "./DesktopSnapLayoutsMenu";
 import { desktopAppFloatZ } from "../../lib/floatStacking";
+
+const SNAP_LAYOUTS_HOVER_MS = 400;
+const SNAP_LAYOUTS_LEAVE_MS = 160;
 
 type Props = {
   appId: DesktopAppId;
@@ -103,12 +109,16 @@ export function DesktopAppWindow({
   const { t } = useTranslation(["tools", "common"]);
   const win = useDesktopStore((s) => s.apps[appId]);
   const frame = useDesktopStore((s) => s.frames[appId]);
+  const snapPlacement = useDesktopStore((s) => s.snapPlacements[appId]);
   const zIndex = useDesktopStore((s) => s.zIndexFor(appId));
   const minimizeApp = useDesktopStore((s) => s.minimizeApp);
   const closeApp = useDesktopStore((s) => s.closeApp);
   const setAppMaximized = useDesktopStore((s) => s.setAppMaximized);
+  const setAppSnapped = useDesktopStore((s) => s.setAppSnapped);
   const setAppFrame = useDesktopStore((s) => s.setAppFrame);
   const focusApp = useDesktopStore((s) => s.focusApp);
+  const [snapLayoutsOpen, setSnapLayoutsOpen] = useState(false);
+  const snapHoverTimerRef = useRef<number | null>(null);
   const surface = useSyncExternalStore(
     subscribeDesktopSurfaceHost,
     getDesktopSurfaceHost,
@@ -120,9 +130,44 @@ export function DesktopAppWindow({
     getDesktopChromeHost,
   );
 
+  const clearSnapHoverTimer = () => {
+    if (snapHoverTimerRef.current != null) {
+      window.clearTimeout(snapHoverTimerRef.current);
+      snapHoverTimerRef.current = null;
+    }
+  };
+
+  const openSnapLayoutsSoon = () => {
+    clearSnapHoverTimer();
+    snapHoverTimerRef.current = window.setTimeout(() => {
+      snapHoverTimerRef.current = null;
+      setSnapLayoutsOpen(true);
+    }, SNAP_LAYOUTS_HOVER_MS);
+  };
+
+  const closeSnapLayouts = () => {
+    clearSnapHoverTimer();
+    setSnapLayoutsOpen(false);
+  };
+
+  const scheduleCloseSnapLayouts = () => {
+    clearSnapHoverTimer();
+    snapHoverTimerRef.current = window.setTimeout(() => {
+      snapHoverTimerRef.current = null;
+      // Fill phase is dismissed by Esc / outside click, not by a leave after the first snap.
+      if (document.querySelector('[data-testid="desktop-snap-layouts"][data-phase="fill"]')) return;
+      setSnapLayoutsOpen(false);
+    }, SNAP_LAYOUTS_LEAVE_MS);
+  };
+
+  const keepSnapLayoutsOpen = () => {
+    clearSnapHoverTimer();
+    setSnapLayoutsOpen(true);
+  };
+
   useLayoutEffect(() => {
     if (embedded) return;
-    if (!surface || !win.open || win.minimized || win.maximized || frame) return;
+    if (!surface || !win.open || win.minimized || win.maximized || win.snapped || frame) return;
     const bounds = surfaceBounds(surface);
     if (bounds.width < 32 || bounds.height < 32) return;
     setAppFrame(appId, centerDesktopFrame(bounds));
@@ -135,6 +180,7 @@ export function DesktopAppWindow({
     win.maximized,
     win.minimized,
     win.open,
+    win.snapped,
   ]);
 
   if (embedded) return (
@@ -147,15 +193,17 @@ export function DesktopAppWindow({
   if (!win.open || win.minimized || !surface) return null;
 
   const maximized = win.maximized;
-  const liveFrame: DesktopWindowFrame | null = maximized
-    ? null
-    : frame ??
-      (() => {
-        const bounds = surfaceBounds(surface);
-        if (bounds.width < 32 || bounds.height < 32) return null;
-        return centerDesktopFrame(bounds);
-      })();
-  if (!maximized && !liveFrame) return null;
+  const snapped = win.snapped && !!snapPlacement;
+  const liveFrame: DesktopWindowFrame | null =
+    maximized || snapped
+      ? null
+      : frame ??
+        (() => {
+          const bounds = surfaceBounds(surface);
+          if (bounds.width < 32 || bounds.height < 32) return null;
+          return centerDesktopFrame(bounds);
+        })();
+  if (!maximized && !snapped && !liveFrame) return null;
 
   const AppIcon = DESKTOP_APPS.find((app) => app.id === appId)?.icon;
   const mark = leading !== undefined ? leading : (AppIcon ? <AppIcon /> : null);
@@ -163,7 +211,7 @@ export function DesktopAppWindow({
     <header
       className={`preview-panel-head desktop-app-window-head is-compact${
         maximized ? " is-maximized" : ""
-      }${centerTitle ? " has-centered-title" : ""}${headerTabs ? " has-header-tabs" : ""}${showWindowTitle ? " has-visible-title" : ""}`}
+      }${snapped ? " is-snapped" : ""}${centerTitle ? " has-centered-title" : ""}${headerTabs ? " has-header-tabs" : ""}${showWindowTitle ? " has-visible-title" : ""}`}
       data-tauri-drag-region={maximized ? "" : undefined}
       onPointerDown={onDragStart}
     >
@@ -209,16 +257,37 @@ export function DesktopAppWindow({
         >
           <PreviewMinimizeIcon />
         </button>
-        <button
-          type="button"
-          className="preview-toolbar-icon"
-          data-testid={maximizeTestId}
-          title={t(maximized ? "desktop.restore" : "desktop.maximize")}
-          aria-label={t(maximized ? "desktop.restore" : "desktop.maximize")}
-          onClick={() => setAppMaximized(appId, !maximized)}
+        <span
+          className="desktop-snap-layouts-anchor"
+          onMouseEnter={() => {
+            if (snapLayoutsOpen) keepSnapLayoutsOpen();
+            else openSnapLayoutsSoon();
+          }}
+          onMouseLeave={scheduleCloseSnapLayouts}
         >
-          {maximized ? <PreviewRestoreIcon /> : <PreviewMaximizeIcon />}
-        </button>
+          <button
+            type="button"
+            className="preview-toolbar-icon"
+            data-testid={maximizeTestId}
+            title={t(maximized || snapped ? "desktop.restore" : "desktop.maximize")}
+            aria-label={t(maximized || snapped ? "desktop.restore" : "desktop.maximize")}
+            aria-haspopup="dialog"
+            aria-expanded={snapLayoutsOpen}
+            onClick={() => {
+              closeSnapLayouts();
+              if (snapped) {
+                setAppSnapped(appId, null);
+                return;
+              }
+              setAppMaximized(appId, !maximized);
+            }}
+          >
+            {maximized || snapped ? <PreviewRestoreIcon /> : <PreviewMaximizeIcon />}
+          </button>
+          {snapLayoutsOpen ? (
+            <DesktopSnapLayoutsMenu appId={appId} onClose={closeSnapLayouts} />
+          ) : null}
+        </span>
         <button
           type="button"
           className="preview-toolbar-icon"
@@ -259,8 +328,8 @@ export function DesktopAppWindow({
   };
 
   function onDragStart(event: ReactPointerEvent) {
-    if (maximized || !liveFrame) return;
-    if ((event.target as HTMLElement).closest("button")) return;
+    if (maximized || snapped || !liveFrame) return;
+    if ((event.target as HTMLElement).closest("button, .desktop-snap-layouts, .desktop-snap-layouts-anchor")) return;
     const start = liveFrame;
     trackPointer(event, (dx, dy, bounds) => {
       setAppFrame(appId, moveDesktopFrame(start, dx, dy, bounds));
@@ -268,40 +337,51 @@ export function DesktopAppWindow({
   }
 
   const onResizeStart = (edge: DesktopResizeEdge, event: ReactPointerEvent) => {
-    if (maximized || !liveFrame) return;
+    if (maximized || snapped || !liveFrame) return;
     const start = liveFrame;
     trackPointer(event, (dx, dy, bounds) => {
       setAppFrame(appId, resizeDesktopFrame(start, edge, dx, dy, bounds));
     });
   };
 
+  const floatStyle = maximized
+    ? { zIndex: desktopAppFloatZ(zIndex) }
+    : snapped && snapPlacement
+      ? {
+          zIndex: desktopAppFloatZ(zIndex),
+          left: `${snapPlacement.x * 100}%`,
+          top: `${snapPlacement.y * 100}%`,
+          width: `${snapPlacement.width * 100}%`,
+          height: `${snapPlacement.height * 100}%`,
+        }
+      : liveFrame
+        ? {
+            zIndex: desktopAppFloatZ(zIndex),
+            left: liveFrame.x,
+            top: liveFrame.y,
+            width: liveFrame.width,
+            height: liveFrame.height,
+          }
+        : { zIndex: desktopAppFloatZ(zIndex) };
+
   return (
     <>
       {createPortal(
         <div
-          className={`desktop-app-float${maximized ? " is-maximized" : ""}`}
+          className={`desktop-app-float${maximized ? " is-maximized" : ""}${snapped ? " is-snapped" : ""}`}
           data-testid={floatTestId}
-          style={
-            maximized || !liveFrame
-              ? { zIndex: desktopAppFloatZ(zIndex) }
-              : {
-                  zIndex: desktopAppFloatZ(zIndex),
-                  left: liveFrame.x,
-                  top: liveFrame.y,
-                  width: liveFrame.width,
-                  height: liveFrame.height,
-                }
-          }
+          style={floatStyle}
           onMouseDown={() => focusApp(appId)}
         >
           <div
             className={`preview-float-window desktop-app-window${
               maximized ? " maximized" : ""
-            }`}
+            }${snapped ? " is-snapped" : ""}`}
             role="dialog"
             aria-label={title}
             data-testid={panelTestId}
             data-maximized={maximized ? "true" : "false"}
+            data-snapped={snapped ? "true" : "false"}
             data-chrome={maximized ? "promoted-titlebar" : "icon-title"}
           >
             {maximized ? null : header}
@@ -311,7 +391,7 @@ export function DesktopAppWindow({
               {children}
             </div>
           </div>
-          {maximized
+          {maximized || snapped
             ? null
             : DESKTOP_RESIZE_EDGES.map((edge) => (
                 <div

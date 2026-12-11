@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { Folder, FolderPlus, FilePlus2, ArrowLeft, ArrowUp, RefreshCw, Save, Pencil, MoveRight, Trash2, ExternalLink } from "lucide-react";
+import { Folder, FolderPlus, FilePlus2, ArrowLeft, ArrowUp, RefreshCw, Save, Pencil, MoveRight, Trash2, ExternalLink, FoldVertical } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { LocalFsEntry } from "../../types";
 import { formatAppError } from "../../lib/formatAppError";
@@ -289,6 +289,7 @@ export function LocalDesktopFileManager() {
           {addressEditing ? <form onSubmit={(event) => { event.preventDefault(); const next = addressDraft.trim(); if (next) { setPath(next); void fs.openDirectory(next); } setAddressEditing(false); }}><PathInput sessionId={LOCAL_FS_SESSION_ID} value={addressDraft} onChange={setAddressDraft} autoFocus onSubmit={(next) => { setPath(next); void fs.openDirectory(next); setAddressEditing(false); }} /></form> : <LocalFsPathBreadcrumb path={path ?? "/"} onNavigate={(next) => { setPath(next); void fs.openDirectory(next); }} onEdit={() => { setAddressDraft(path ?? ""); setAddressEditing(true); }} />}
         </div>
         <button type="button" className="preview-toolbar-icon" aria-label={t("localFs.refresh")} onClick={() => { void refresh(); void fs.refreshTree(); }}><RefreshCw /></button>
+        <button type="button" className="preview-toolbar-icon" data-testid="local-fs-tree-collapse-all" aria-label={t("localFs.collapseAll")} title={t("localFs.collapseAll")} onClick={() => fs.collapseAllDirectories()}><FoldVertical size={14} aria-hidden="true" /></button>
         <button type="button" className={`local-fs-tool-btn${fs.showHidden ? " is-active" : ""}`} aria-label={fs.showHidden ? t("localFs.hideHidden") : t("localFs.showHidden")} aria-pressed={fs.showHidden} onClick={() => fs.setShowHidden(!fs.showHidden)}><span aria-hidden>◉</span></button>
         <button type="button" className={`local-fs-tool-btn${fs.viewMode === "list" ? " is-active" : ""}`} aria-label={t("localFs.viewList")} onClick={() => fs.setViewMode("list")}><span aria-hidden>☷</span></button>
         <button type="button" className={`local-fs-tool-btn${fs.viewMode === "grid" ? " is-active" : ""}`} aria-label={t("localFs.viewGrid")} onClick={() => fs.setViewMode("grid")}><span aria-hidden>▦</span></button>

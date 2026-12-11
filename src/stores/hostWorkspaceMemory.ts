@@ -102,6 +102,7 @@ function cloneDesktopUi(
     open: !!win?.open,
     minimized: !!win?.minimized,
     maximized: !!win?.maximized,
+    snapped: !!win?.snapped,
   });
   return {
     apps: {
@@ -121,13 +122,13 @@ function cloneDesktopUi(
 
 function idleApps(): Record<DesktopAppId, DesktopAppWindow> {
   return {
-    files: { open: false, minimized: false, maximized: false },
-    processes: { open: false, minimized: false, maximized: false },
-    browser: { open: false, minimized: false, maximized: false },
-    terminal: { open: false, minimized: false, maximized: false },
-    aiLocal: { open: false, minimized: false, maximized: false },
-    aiLinux: { open: false, minimized: false, maximized: false },
-    filewisely: { open: false, minimized: false, maximized: false },
+    files: { open: false, minimized: false, maximized: false, snapped: false },
+    processes: { open: false, minimized: false, maximized: false, snapped: false },
+    browser: { open: false, minimized: false, maximized: false, snapped: false },
+    terminal: { open: false, minimized: false, maximized: false, snapped: false },
+    aiLocal: { open: false, minimized: false, maximized: false, snapped: false },
+    aiLinux: { open: false, minimized: false, maximized: false, snapped: false },
+    filewisely: { open: false, minimized: false, maximized: false, snapped: false },
   };
 }
 

@@ -47,7 +47,8 @@
 }
 
 .host-desktop-surface .desktop-app-float .preview-float-window,
-.host-desktop-surface .desktop-app-float.is-maximized .preview-float-window {
+.host-desktop-surface .desktop-app-float.is-maximized .preview-float-window,
+.host-desktop-surface .desktop-app-float.is-snapped .preview-float-window {
   width: 100%;
   height: 100%;
   max-width: none;
@@ -56,10 +57,57 @@
   min-height: 0;
 }
 
-.host-desktop-surface .desktop-app-float.is-maximized .preview-float-window {
+.host-desktop-surface .desktop-app-float.is-maximized .preview-float-window,
+.host-desktop-surface .desktop-app-float.is-snapped .preview-float-window {
   border: 0;
   box-shadow: none;
   border-radius: 0;
+}
+
+.host-desktop-surface .desktop-app-float.is-maximized .desktop-app-window-body {
+  background: var(--tw-surface);
+}
+
+.desktop-app-window-head.is-snapped {
+  cursor: default;
+}
+
+.desktop-app-window-head.is-snapped:active {
+  cursor: default;
+}
+
+.desktop-snap-seams {
+  position: absolute;
+  inset: 0;
+  /* Above desktop floats so seam hit targets stay draggable. */
+  z-index: 50000;
+  pointer-events: none;
+}
+
+.desktop-snap-seam {
+  position: absolute;
+  pointer-events: auto;
+  background: transparent;
+}
+
+.desktop-snap-seam-x {
+  width: 8px;
+  margin-left: -4px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.desktop-snap-seam-y {
+  height: 8px;
+  margin-top: -4px;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.desktop-snap-seam:hover,
+.desktop-snap-seam:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--tw-accent-emphasis) 35%, transparent);
 }
 
 .desktop-app-window-head {
@@ -686,10 +734,10 @@
   min-height: 28px;
   height: 28px;
   padding: 0 4px 0 8px;
-  background: var(--tw-titlebar-bg);
-  border-bottom: 1px solid var(--tw-glass-border);
+  background: var(--tw-glass);
+  border-bottom: 1px solid var(--tw-chrome-hairline);
   gap: 4px;
-  backdrop-filter: blur(var(--tw-chrome-blur));
+  backdrop-filter: blur(var(--tw-chrome-blur)) saturate(1.35);
 }
 
 .desktop-app-window-head.is-compact {
@@ -816,12 +864,225 @@
   flex-shrink: 0;
 }
 
+.desktop-snap-layouts-anchor {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.desktop-snap-layouts {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 80;
+  display: flex;
+  min-width: 248px;
+  max-width: min(320px, calc(100vw - 24px));
+  flex-direction: column;
+  gap: 8px;
+  /* Padding bridge keeps hover continuous from the maximize button into the flyout. */
+  padding: 8px 10px 10px;
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius-md);
+  background: var(--tw-surface);
+  box-shadow: 0 10px 28px rgb(15 23 42 / 18%);
+  color: var(--tw-fg);
+}
+
+.desktop-snap-layouts[data-phase="fill"] {
+  min-width: 280px;
+}
+
+.desktop-snap-layouts-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.desktop-snap-layout {
+  position: relative;
+  width: 72px;
+  height: 48px;
+  border: 1px solid var(--tw-border);
+  border-radius: 6px;
+  background: var(--tw-surface-2);
+  overflow: hidden;
+}
+
+.desktop-snap-cell {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  padding: 2px;
+}
+
+.desktop-snap-cell-hit {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 3px;
+  background: var(--tw-bg);
+  cursor: pointer;
+}
+
+.desktop-snap-cell:hover,
+.desktop-snap-cell:focus-within {
+  border-color: var(--tw-accent-emphasis);
+}
+
+.desktop-snap-cell-hit:hover,
+.desktop-snap-cell-hit:focus-visible {
+  outline: none;
+  background: var(--tw-surface);
+}
+
+.desktop-snap-cell.is-occupied {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--tw-bg);
+}
+
+.desktop-snap-cell.is-selected {
+  border-color: var(--tw-accent-emphasis);
+}
+
+.desktop-snap-cell-occupied {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 2px;
+  color: var(--tw-fg);
+  font-size: var(--tw-font-dense);
+}
+
+.desktop-snap-cell-occupied svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.desktop-snap-cell-occupied-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-snap-cell-hit {
+  font: inherit;
+  font-size: var(--tw-font-dense);
+  color: var(--tw-fg-muted);
+}
+
+.desktop-snap-fill {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.desktop-snap-fill .desktop-snap-layout {
+  width: 100%;
+  height: 108px;
+}
+
+.desktop-snap-pick-hint,
+.desktop-snap-fill-hint,
+.desktop-snap-fill-empty {
+  margin: 0;
+  font: inherit;
+  font-size: var(--tw-font-dense);
+  color: var(--tw-fg-muted);
+}
+
+.desktop-snap-fill-apps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.desktop-snap-fill-app {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--tw-border);
+  border-radius: 6px;
+  padding: 0 8px;
+  color: var(--tw-fg);
+  background: var(--tw-bg);
+  font: inherit;
+  font-size: var(--tw-font-dense);
+  text-align: left;
+  cursor: pointer;
+}
+
+.desktop-snap-fill-app:hover,
+.desktop-snap-fill-app:focus-visible {
+  outline: none;
+  border-color: var(--tw-accent-emphasis);
+  background: var(--tw-surface-2);
+}
+
+.desktop-snap-fill-app-icon {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+}
+
+.desktop-snap-fill-app-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.desktop-snap-fill-app-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-snap-fill-done {
+  align-self: flex-end;
+  min-height: 28px;
+  border: 1px solid var(--tw-border);
+  border-radius: 6px;
+  padding: 0 10px;
+  color: var(--tw-fg);
+  background: var(--tw-surface-2);
+  font: inherit;
+  font-size: var(--tw-font-dense);
+  cursor: pointer;
+}
+
+.desktop-snap-fill-done:hover,
+.desktop-snap-fill-done:focus-visible {
+  outline: none;
+  border-color: var(--tw-accent-emphasis);
+}
+
 .desktop-app-window-body {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  background: var(--tw-surface);
 }
 
 .desktop-browser-body {
@@ -3102,6 +3363,8 @@ body.find-panel-resizing {
 .local-fs-split-resizer {
   flex-shrink: 0;
   width: 5px;
+  margin-left: -3px;
+  margin-right: -2px;
   cursor: col-resize;
   background: transparent;
   position: relative;
@@ -3130,42 +3393,6 @@ body.local-fs-split-resizing .local-fs-split-resizer {
 
 .local-fs-tree-row.is-contents-active:not(.is-selected) {
   background: var(--tw-surface);
-}
-
-/* Workspace-root title above the file tree (no chevron), left-aligned. */
-.local-fs-tree-root {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 2px 10px 2px 10px;
-  margin: 0;
-  border-bottom: 1px solid var(--tw-surface-2);
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.local-fs-tree-root.is-selected {
-  background: var(--tw-border);
-}
-
-.local-fs-tree-root-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border: none;
-  background: transparent;
-  color: var(--tw-fg);
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 500;
-  text-align: left;
-  cursor: pointer;
-  padding: 4px 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .local-fs-tree-body {
@@ -3341,14 +3568,20 @@ body.local-fs-tree-moving .terminal-drop-overlay {
 .local-fs-list-header {
   flex-shrink: 0;
   display: grid;
-  grid-template-columns: minmax(160px, 1fr) 100px 90px 90px 84px 150px;
-  min-width: 760px;
+  grid-template-columns: 22px minmax(160px, 1fr) 100px 90px 90px 84px 150px;
+  min-width: 782px;
   gap: 10px;
-  padding: 6px 12px 6px 44px;
+  padding: 6px 12px;
   font-size: 0.72rem;
   color: var(--tw-fg-muted);
   border-bottom: 1px solid var(--tw-surface-2);
   align-items: center;
+}
+
+.local-fs-list-header-icon-spacer {
+  width: 18px;
+  height: 1px;
+  justify-self: center;
 }
 
 .local-fs-list-header [role="columnheader"] > button {

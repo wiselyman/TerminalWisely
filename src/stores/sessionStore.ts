@@ -5,6 +5,7 @@ import i18n from "../i18n";
 import { formatAppError } from "../lib/formatAppError";
 import { formatConnectError } from "../lib/connectError";
 import { uniqueTabTitle } from "../lib/tabTitle";
+import { decideSavedHostOpen, savedServerKey } from "../lib/savedHostOpen";
 import { createTransferId } from "../lib/transferId";
 import { useToastStore } from "./toastStore";
 import { focusManagedEntity, openManagedHome } from "./managedEntityStore";
@@ -30,6 +31,11 @@ import type {
 
 const PENDING_PREFIX = "pending:";
 const cancelledConnects = new Set<string>();
+/** In-flight connectSaved promises keyed by saved connection id (burst-click dedupe). */
+const savedConnectInflight = new Map<string, Promise<string | null>>();
+/** Just-opened session for a saved id — swallows double-clicks after a fast connect. */
+const recentSavedConnectFocus = new Map<string, { tabId: string; at: number }>();
+const SAVED_CONNECT_BURST_MS = 750;
 
 function createPendingId(): string {
   return `${PENDING_PREFIX}${crypto.randomUUID()}`;
@@ -547,38 +553,73 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   },
 
   connectSaved: async (savedId, password, rememberPassword, cols, rows) => {
-    const saved = get().savedConnections.find((item) => item.id === savedId);
-    const pendingId = createPendingId();
-    get().addConnectingTab({
-      id: pendingId,
-      title: saved?.name ?? (saved ? `${saved.username}@${saved.host}` : "SSH"),
-      kind: "ssh",
-      // So a second click while connecting focuses this tab instead of opening another.
-      server_id: saved
-        ? `${saved.username}@${saved.host}:${saved.port}`
-        : null,
-      os_id: saved?.os_id ?? null,
-      os_name: saved?.os_name ?? null,
-    });
+    const existing = savedConnectInflight.get(savedId);
+    if (existing) return existing;
 
-    try {
-      const result = await invoke<SshConnectResult>("connect_saved", {
-        savedId,
-        password,
-        rememberPassword,
-        cols,
-        rows,
+    const recent = recentSavedConnectFocus.get(savedId);
+    if (recent && Date.now() - recent.at < SAVED_CONNECT_BURST_MS) {
+      const stillOpen = get().tabs.some((tab) => tab.id === recent.tabId);
+      if (stillOpen) {
+        get().setActiveTab(recent.tabId);
+        return recent.tabId;
+      }
+    }
+
+    const run = (async (): Promise<string | null> => {
+      const saved = get().savedConnections.find((item) => item.id === savedId);
+      const serverId = saved ? savedServerKey(saved) : null;
+      if (serverId) {
+        const decision = decideSavedHostOpen(get().tabs, serverId);
+        if (decision.action === "focus") {
+          get().setActiveTab(decision.tabId);
+          return decision.tabId;
+        }
+      }
+
+      const pendingId = createPendingId();
+      get().addConnectingTab({
+        id: pendingId,
+        title:
+          saved?.name ?? (saved ? `${saved.username}@${saved.host}` : "SSH"),
+        kind: "ssh",
+        // Enables decideSavedHostOpen to focus this tab on a burst re-click.
+        server_id: serverId,
+        os_id: saved?.os_id ?? null,
+        os_name: saved?.os_name ?? null,
       });
-      const session = mergeSessionOs(result.session, result);
-      if (await discardSessionIfCancelled(pendingId, session.id)) return null;
-      get().promoteConnectingTab(pendingId, session);
-      await get().loadSavedConnections();
-      await get().loadDeviceHistory();
-      return session.id;
-    } catch (err) {
-      get().removeConnectingTab(pendingId);
-      notifyConnectError(err);
-      return null;
+
+      try {
+        const result = await invoke<SshConnectResult>("connect_saved", {
+          savedId,
+          password,
+          rememberPassword,
+          cols,
+          rows,
+        });
+        const session = mergeSessionOs(result.session, result);
+        if (await discardSessionIfCancelled(pendingId, session.id)) return null;
+        get().promoteConnectingTab(pendingId, session);
+        recentSavedConnectFocus.set(savedId, {
+          tabId: session.id,
+          at: Date.now(),
+        });
+        await get().loadSavedConnections();
+        await get().loadDeviceHistory();
+        return session.id;
+      } catch (err) {
+        get().removeConnectingTab(pendingId);
+        notifyConnectError(err);
+        return null;
+      }
+    })();
+
+    savedConnectInflight.set(savedId, run);
+    try {
+      return await run;
+    } finally {
+      if (savedConnectInflight.get(savedId) === run) {
+        savedConnectInflight.delete(savedId);
+      }
     }
   },
 

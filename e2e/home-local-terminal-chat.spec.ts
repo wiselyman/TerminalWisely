@@ -58,8 +58,9 @@ test("Home MarkWisely stores pasted Markdown images beside the local document", 
   const headerActions = panel.getByTestId("markwisely-window-header-tools");
   const headerMenuTrigger = headerActions.getByTestId("markwisely-document-actions");
   await expect(headerMenuTrigger).toBeVisible();
-  await expect(headerActions.getByTestId("markwisely-sidebar-toggle")).toBeVisible();
+  await expect(headerActions.getByTestId("markwisely-sidebar-toggle")).toHaveCount(0);
   await expect(headerActions.getByTestId("markwisely-view-mode-toggle")).toBeVisible();
+  await expect(page.getByTestId("editorwisely-tree")).toBeVisible();
   await expect(panel.getByTestId("markwisely-save-status")).toBeHidden();
   await headerMenuTrigger.click();
   const headerMenu = panel.getByTestId("markwisely-action-menu");
@@ -131,8 +132,11 @@ test("FileWisely keeps Markdown controls available with the active filename tab"
   const controls = panel.getByTestId("markwisely-window-header-tools");
   await expect(controls).toBeVisible();
   const orderedControls = await controls.locator(":scope > button").evaluateAll((buttons) => buttons.map((button) => (button as HTMLElement).dataset.testid));
-  expect(orderedControls).toEqual(["markwisely-sidebar-toggle", "markwisely-view-mode-toggle", "markwisely-document-actions"]);
-  await expect(controls.locator("button")).toHaveCount(3);
+  expect(orderedControls).toEqual(["markwisely-view-mode-toggle", "markwisely-document-actions"]);
+  await expect(controls.locator("button")).toHaveCount(2);
+  await expect(panel.getByTestId("markwisely-sidebar-toggle")).toHaveCount(0);
+  await expect(panel.getByTestId("markwisely-outline-toggle")).toBeVisible();
+  await expect(page.getByTestId("editorwisely-tree")).toBeVisible();
   for (const button of await controls.locator("button").all()) {
     await expect(button).toHaveText("");
     await expect(button).toHaveAttribute("aria-label", /.+/);
@@ -307,7 +311,7 @@ test("Home MarkWisely retains dirty text and blocks close when saving fails", as
   await expect(page.getByTestId("markwisely-panel").locator(".vditor-ir")).toContainText("Preserve this dirty document");
 });
 
-test("Home MarkWisely browses and searches Markdown only in the local workspace", async ({ page }) => {
+test("Home Workbench browses Markdown from the directory tree without a second MarkWisely sidebar", async ({ page }) => {
   await gotoApp(page);
   const api = await twE2e(page);
   await api.seedLocalText("/tmp/local-search.md", "Home workspace phrase LOCAL_SEARCH_PHRASE");
@@ -318,39 +322,15 @@ test("Home MarkWisely browses and searches Markdown only in the local workspace"
   await page.getByRole("dialog", { name: "Choose folder" }).getByRole("button", { name: "Use this folder" }).click();
   await page.getByTestId("markwisely-file-entry").filter({ hasText: "local-search.md" }).click();
 
-  const sidebar = page.getByTestId("markwisely-sidebar");
-  await clickMarkWiselyMenuControl(page, "markwisely-sidebar-toggle");
-  await expect(sidebar.getByTestId("markwisely-sidebar-file").filter({ hasText: "local-search.md" })).toBeVisible();
-  await sidebar.getByTestId("markwisely-search").fill("LOCAL_SEARCH_PHRASE");
-  await sidebar.getByTestId("markwisely-search-start").click();
-  await expect(sidebar.getByTestId("markwisely-search-result").filter({ hasText: "local-search.md" })).toBeVisible({ timeout: 30_000 });
-  await expect(sidebar.getByTestId("markwisely-search-result").filter({ hasText: "Home workspace phrase" })).toBeVisible();
+  const tree = page.getByTestId("editorwisely-tree");
+  await expect(tree).toBeVisible();
+  await expect(tree.getByTestId("editorwisely-tree-file").filter({ hasText: "local-search.md" })).toBeVisible();
+  await expect(page.getByTestId("markwisely-sidebar")).toHaveCount(0);
+  await expect(page.getByTestId("markwisely-sidebar-toggle")).toHaveCount(0);
+  await expect(page.getByTestId("markwisely-editor-view")).toContainText("LOCAL_SEARCH_PHRASE");
 });
 
-test("Home MarkWisely cancels an in-flight workspace search without showing partial results", async ({ page }) => {
-  await gotoApp(page);
-  const api = await twE2e(page);
-  await api.seedLocalText("/tmp/cancel-search-a.md", "CANCEL_SEARCH_MATCH");
-  await api.seedLocalText("/tmp/cancel-search-b.md", "CANCEL_SEARCH_MATCH");
-  await api.setLocalReadDelay(500);
-  await api.openHome();
-  await page.getByTestId("local-fs-tool").click();
-  await page.getByTestId("dock-app-filewisely").click();
-  await page.getByTestId("markwisely-open-document").click();
-  await page.getByRole("dialog", { name: "Choose folder" }).getByRole("button", { name: "Use this folder" }).click();
-  await page.getByTestId("markwisely-file-entry").filter({ hasText: "cancel-search-a.md" }).click();
-
-  const sidebar = page.getByTestId("markwisely-sidebar");
-  await clickMarkWiselyMenuControl(page, "markwisely-sidebar-toggle");
-  await sidebar.getByTestId("markwisely-search").fill("CANCEL_SEARCH_MATCH");
-  await sidebar.getByTestId("markwisely-search-start").click();
-  await expect(sidebar.getByTestId("markwisely-search-progress")).toContainText("Searching");
-  await sidebar.getByTestId("markwisely-search-cancel").click();
-  await expect(sidebar.getByTestId("markwisely-search-progress")).toHaveCount(0);
-  await expect(sidebar.getByTestId("markwisely-search-result")).toHaveCount(0);
-});
-
-test("Home MarkWisely opens the outline on the right without duplicating it in the file sidebar", async ({ page }) => {
+test("Home MarkWisely opens the outline on the right without a duplicate file sidebar", async ({ page }) => {
   await gotoApp(page);
   const api = await twE2e(page);
   await api.seedLocalText("/tmp/right-outline.md", ["# First Heading", ...Array.from({ length: 12 }, (_, index) => `Paragraph ${index + 1}.`), "## Nested Heading"].join("\n\n"));
@@ -362,19 +342,15 @@ test("Home MarkWisely opens the outline on the right without duplicating it in t
   await page.getByTestId("markwisely-file-entry").filter({ hasText: "right-outline.md" }).click();
 
   const panel = page.getByTestId("markwisely-panel");
-  const sidebar = panel.getByTestId("markwisely-sidebar");
-  await expect(sidebar.locator(".markwisely-sidebar-outline")).toHaveCount(0);
+  await expect(panel.getByTestId("markwisely-sidebar")).toHaveCount(0);
+  await expect(page.getByTestId("editorwisely-tree")).toBeVisible();
   await clickMarkWiselyMenuControl(page, "markwisely-outline-toggle");
   const outline = panel.getByTestId("markwisely-outline-panel");
   await expect(outline).toBeVisible();
   const nestedHeading = outline.getByTestId("markwisely-outline-heading").filter({ hasText: "Nested Heading" });
   await nestedHeading.click();
   await expect(nestedHeading).toHaveAttribute("aria-current", "location");
-
-  if (!(await sidebar.isVisible())) await clickMarkWiselyMenuControl(page, "markwisely-sidebar-toggle");
-  await expect(sidebar).toBeVisible();
-  await clickMarkWiselyMenuControl(page, "markwisely-sidebar-toggle");
-  await expect(sidebar).toHaveCount(0);
+  await expect(panel.getByTestId("markwisely-sidebar")).toHaveCount(0);
   await expect(outline).toBeVisible();
 });
 

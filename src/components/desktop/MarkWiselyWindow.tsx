@@ -479,7 +479,9 @@ export function MarkWiselyWindow({ target, sessionId, hostKey, sessionTitle, emb
 
   const markdownHeaderTools = view === "edit" && document ? (
     <div className="markwisely-window-header-tools" data-testid="markwisely-window-header-tools">
-      <button type="button" className="markwisely-header-control" aria-pressed={editorPreferences.sidebarVisible} aria-label={t(editorPreferences.sidebarVisible ? "markwisely.hideSidebar" : "markwisely.showSidebar")} title={t(editorPreferences.sidebarVisible ? "markwisely.hideSidebar" : "markwisely.showSidebar")} onClick={() => updateEditorPreferences({ sidebarVisible: !editorPreferences.sidebarVisible })} data-testid="markwisely-sidebar-toggle"><PanelLeft aria-hidden="true" size={16} /></button>
+      {!embedded ? (
+        <button type="button" className="markwisely-header-control" aria-pressed={editorPreferences.sidebarVisible} aria-label={t(editorPreferences.sidebarVisible ? "markwisely.hideSidebar" : "markwisely.showSidebar")} title={t(editorPreferences.sidebarVisible ? "markwisely.hideSidebar" : "markwisely.showSidebar")} onClick={() => updateEditorPreferences({ sidebarVisible: !editorPreferences.sidebarVisible })} data-testid="markwisely-sidebar-toggle"><PanelLeft aria-hidden="true" size={16} /></button>
+      ) : null}
       <button type="button" className="markwisely-header-control" aria-pressed={sourceMode} aria-label={t(sourceMode ? "markwisely.wysiwygMode" : "markwisely.sourceMode")} title={t(sourceMode ? "markwisely.wysiwygMode" : "markwisely.sourceMode")} onClick={() => setSourceMode((mode) => !mode)} data-testid="markwisely-view-mode-toggle"><Code2 aria-hidden="true" size={16} /></button>
       <button type="button" className="markwisely-header-control markwisely-header-menu-trigger" aria-expanded={actionsMenuOpen} aria-label={t("markwisely.documentActions")} title={t("markwisely.documentActions")} onClick={() => setActionsMenuOpen((open) => !open)} data-testid="markwisely-document-actions"><ChevronDown aria-hidden="true" size={16} /></button>
       {actionsMenuOpen ? <div className="markwisely-action-menu markwisely-header-menu" role="menu" data-testid="markwisely-action-menu">
@@ -504,12 +506,13 @@ export function MarkWiselyWindow({ target, sessionId, hostKey, sessionTitle, emb
       data-testid="markwisely-outline-toggle"
     ><PanelRight aria-hidden="true" size={16} /></button>
   ) : null;
-  const editorHeaderActions = markdownHeaderTools
+  // Workbench already owns the directory tree; keep Markdown tools on the trailing (right) cluster.
+  const editorHeaderActions = embedded ? undefined : markdownHeaderTools ?? undefined;
+  const editorTrailingActions = markdownHeaderTools
     ? embedded
       ? <div className="markwisely-embedded-tools">{markdownHeaderTools}{outlineToggle}</div>
-      : markdownHeaderTools
+      : outlineToggle ?? undefined
     : undefined;
-  const editorTrailingActions = embedded ? undefined : outlineToggle ?? undefined;
   const editorHeaderTabs = showTabs && view === "edit" && document && openDocuments.length > 1 ? (
     <MarkWiselyDocumentTabs
       documents={openDocuments}
@@ -562,7 +565,7 @@ export function MarkWiselyWindow({ target, sessionId, hostKey, sessionTitle, emb
           ) : null}
           {error || document.error ? <div className="markwisely-error" role="alert">{error ?? document.error}</div> : null}
           <div className="markwisely-workspace">
-            {editorPreferences.sidebarVisible ? <MarkWiselySidebar
+            {!embedded && editorPreferences.sidebarVisible ? <MarkWiselySidebar
               key={targetKey}
               target={activeTarget}
               sessionId={activeTarget.kind === "ssh" ? sessionId : undefined}

@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.6] - 2026-12-11
+
+Restore the outer product name to TerminalWisely for installers and OS file dialogs, keep Workbench as the in-app file workspace label, stop accidental multi-connect tabs from saved-host burst clicks, and ship desktop snap / float / Files→Workbench polish.
+
+- Install and system open-with identity is TerminalWisely; Dock file app stays Workbench / 工作台
+- Saved-host connect dedupe (in-flight focus, shared promise, short cooldown) without blocking a deliberate second session later
+- Desktop snap layouts and seams, float glass, maximized Workbench chrome, FoldVertical collapse-all on Files
+- Files → Workbench open prefers collapsed tree and cascaded offset
+
+将外层产品名恢复为 TerminalWisely（安装包与系统选文件），应用内文件台仍称工作台；抑制主机连点多开标签；带上桌面贴靠、浮动磨砂与 Files→工作台打开打磨。
+
+- 安装与系统「打开方式」显示 TerminalWisely；Dock 文件应用仍为工作台
+- 主机连接去重（连接中聚焦、并发共用、短冷却），冷却后再点仍可开第二会话
+- 桌面贴靠/缝拖、浮动磨砂、最大化工作台铬条，Files 全部折叠与工作台同图标
+- 从 Files 打开进工作台时默认收起树并错位窗口
+
 ## [0.1.5] - 2026-12-03
 
 Refresh the whole desktop shell with Dual Soft Neutral / Cool Graphite materials. Rebuild Window, Dock, Menubar, and Modal chrome while keeping FileWisely Workbench behavior and existing Dock apps. Rewrite product docs around AI, desktop-style remote Linux, and Workbench.

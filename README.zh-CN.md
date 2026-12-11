@@ -6,7 +6,7 @@
 
 [English](./README.md) | **中文**
 
-**当前版本：0.1.5** · **最新版本：[下载最新版本](https://github.com/wiselyman/TerminalWisely/releases/latest)**
+**当前版本：0.1.6** · **最新版本：[下载最新版本](https://github.com/wiselyman/TerminalWisely/releases/latest)**
 
 **AI 运维、桌面化远程 Linux、统一工作台。** 连接 SSH 主机，像用桌面一样操作远端，在同一会话里与 AI 协作，并在应用内编辑或预览远程文件。
 

@@ -492,7 +492,7 @@ function readStyles() {
   }
 }
 
-// --- FileWisely product display name ---
+// --- Outer product TerminalWisely; in-app file workspace Workbench ---
 {
   const packageJson = JSON.parse(read("package.json"));
   const tauri = JSON.parse(read("src-tauri/tauri.conf.json"));
@@ -500,17 +500,27 @@ function readStyles() {
   const zhWelcome = JSON.parse(read("src/i18n/locales/zh-CN/welcome.json"));
   const enTools = JSON.parse(read("src/i18n/locales/en/tools.json"));
   const zhTools = JSON.parse(read("src/i18n/locales/zh-CN/tools.json"));
-  const brandingMatches = packageJson.productName === "FileWisely"
-    && tauri.productName === "FileWisely"
-    && tauri.app?.windows?.[0]?.title === "FileWisely"
+  const brandingMatches = packageJson.productName === "TerminalWisely"
+    && tauri.productName === "TerminalWisely"
+    && tauri.app?.windows?.[0]?.title === "TerminalWisely"
+    && tauri.bundle?.macOS?.bundleName === "TerminalWisely"
     && enWelcome.productName === "Workbench"
     && zhWelcome.productName === "工作台"
     && enTools["desktop.appFileWisely"] === "Workbench"
     && zhTools["desktop.appFileWisely"] === "工作台"
     && enTools["editor.openWith"] === "Open with Workbench"
     && zhTools["editor.openWith"] === "用工作台打开";
-  if (brandingMatches) pass("app.filewisely-brand", "Bundle id stays FileWisely; all user-facing labels say Workbench / 工作台");
-  else fail("app.filewisely-brand", "Bundle name must stay FileWisely; UI labels must be Workbench / 工作台");
+  if (brandingMatches) {
+    pass(
+      "app.product-brand",
+      "Install/OS productName is TerminalWisely; in-app file workspace labels stay Workbench / 工作台",
+    );
+  } else {
+    fail(
+      "app.product-brand",
+      "package/tauri productName+window title must be TerminalWisely; Workbench UI labels unchanged",
+    );
+  }
 
   const buildScript = String(packageJson.scripts?.build ?? "");
   if (buildScript.includes("--max-old-space-size=")) {
@@ -1925,7 +1935,9 @@ function readStyles() {
   }
   if (
     windowsConfig.includes('"resources/windows-coreutils": "windows-coreutils"') &&
-    localTerminal.includes('command.env("PATH", coreutils_child_path')
+    localTerminal.includes('command.env("PATH", coreutils_child_path') &&
+    localTerminal.includes('"-EncodedCommand"') &&
+    !localTerminal.includes('command.arg("-File")')
   ) {
     pass("windows.local-coreutils-resource", "Windows bundles target Coreutils for the local PowerShell session");
   } else {
@@ -2047,30 +2059,50 @@ pass(
 
   const releaseNotes = read("RELEASE_NOTES.md");
   const changelog = read("CHANGELOG.md");
+  const releaseArchive016 = read("release-notes/v0.1.6.md").trim();
   const releaseArchive015 = read("release-notes/v0.1.5.md").trim();
   const releaseArchive014 = read("release-notes/v0.1.4.md").trim();
   const nextReleaseHeading = releaseNotes.indexOf("\n# ");
-  const release015 = (nextReleaseHeading >= 0 ? releaseNotes.slice(0, nextReleaseHeading) : releaseNotes).trim();
-  const changelogStart015 = changelog.indexOf("## [0.1.5]");
+  const release016 = (nextReleaseHeading >= 0 ? releaseNotes.slice(0, nextReleaseHeading) : releaseNotes).trim();
+  const changelogStart016 = changelog.indexOf("## [0.1.6]");
+  const changelogStart015 = changelog.indexOf("\n## [0.1.5]");
   const changelogStart014 = changelog.indexOf("\n## [0.1.4]");
-  const changelog015 = (changelogStart015 >= 0 && changelogStart014 > changelogStart015
-    ? changelog.slice(changelogStart015, changelogStart014)
+  const changelog016 = (changelogStart016 >= 0 && changelogStart015 > changelogStart016
+    ? changelog.slice(changelogStart016, changelogStart015)
     : "").trim();
+  const changelog015 = (changelogStart015 >= 0 && changelogStart014 > changelogStart015
+    ? changelog.slice(changelogStart015 + 1, changelogStart014)
+    : "").trim();
+  const describes016 = (body) => body.includes("TerminalWisely")
+    && body.includes("Workbench")
+    && body.includes("connect")
+    && body.includes("snap")
+    && body.includes("产品名")
+    && body.includes("连点");
   const describesShell015 = (body) => body.includes("Soft Neutral")
     && body.includes("Cool Graphite")
     && body.includes("Dock")
     && body.includes("FileWisely")
     && body.includes("TW")
     && body.includes("磨砂");
-  const release015Aligned = release015.startsWith("# TerminalWisely v0.1.5")
-    && releaseArchive015 === release015
+  const release016Aligned = release016.startsWith("# TerminalWisely v0.1.6")
+    && releaseArchive016 === release016
+    && changelog016.startsWith("## [0.1.6]")
+    && describes016(release016)
+    && describes016(changelog016);
+  if (release016Aligned) {
+    pass("docs.release-0.1.6", "0.1.6 notes describe TerminalWisely product name, connect dedupe, and desktop polish");
+  } else {
+    fail("docs.release-0.1.6", "0.1.6 notes must cover product name, connect dedupe, and desktop polish (EN+ZH)");
+  }
+  const release015Aligned = releaseArchive015.startsWith("# TerminalWisely v0.1.5")
     && changelog015.startsWith("## [0.1.5]")
-    && describesShell015(release015)
+    && describesShell015(releaseArchive015)
     && describesShell015(changelog015);
   if (release015Aligned) {
-    pass("docs.release-0.1.5", "0.1.5 notes describe Dual shell chrome materials");
+    pass("docs.release-0.1.5", "0.1.5 archive still describes Dual shell chrome materials");
   } else {
-    fail("docs.release-0.1.5", "0.1.5 notes must describe Soft Neutral / Cool Graphite shell chrome");
+    fail("docs.release-0.1.5", "0.1.5 archive must describe Soft Neutral / Cool Graphite shell chrome");
   }
 
   const retiredOpen = /in EditorWisely|in MarkWisely|EditorWisely 窗口|在 MarkWisely/;

@@ -6,13 +6,13 @@ const panel = {
   deskOpen: false,
   deskSession: null as string | null,
   apps: {
-    files: { open: false, minimized: false, maximized: false },
-    processes: { open: false, minimized: false, maximized: false },
-    browser: { open: false, minimized: false, maximized: false },
-    terminal: { open: false, minimized: false, maximized: false },
-    aiLocal: { open: false, minimized: false, maximized: false },
-    aiLinux: { open: false, minimized: false, maximized: false },
-    markwisely: { open: false, minimized: false, maximized: false },
+    files: { open: false, minimized: false, maximized: false, snapped: false },
+    processes: { open: false, minimized: false, maximized: false, snapped: false },
+    browser: { open: false, minimized: false, maximized: false, snapped: false },
+    terminal: { open: false, minimized: false, maximized: false, snapped: false },
+    aiLocal: { open: false, minimized: false, maximized: false, snapped: false },
+    aiLinux: { open: false, minimized: false, maximized: false, snapped: false },
+    markwisely: { open: false, minimized: false, maximized: false, snapped: false },
   },
   focusOrder: [] as Array<"files" | "processes" | "browser" | "terminal" | "aiLocal" | "aiLinux" | "markwisely">,
   filesTab: "files" as "files" | "find",
@@ -157,13 +157,13 @@ describe("hostWorkspaceMemory", () => {
     panel.deskOpen = false;
     panel.deskSession = null;
     panel.apps = {
-      files: { open: false, minimized: false, maximized: false },
-      processes: { open: false, minimized: false, maximized: false },
-      browser: { open: false, minimized: false, maximized: false },
-      terminal: { open: false, minimized: false, maximized: false },
-      aiLocal: { open: false, minimized: false, maximized: false },
-      aiLinux: { open: false, minimized: false, maximized: false },
-      markwisely: { open: false, minimized: false, maximized: false },
+      files: { open: false, minimized: false, maximized: false, snapped: false },
+      processes: { open: false, minimized: false, maximized: false, snapped: false },
+      browser: { open: false, minimized: false, maximized: false, snapped: false },
+      terminal: { open: false, minimized: false, maximized: false, snapped: false },
+      aiLocal: { open: false, minimized: false, maximized: false, snapped: false },
+      aiLinux: { open: false, minimized: false, maximized: false, snapped: false },
+      markwisely: { open: false, minimized: false, maximized: false, snapped: false },
     };
     panel.focusOrder = [];
     panel.filesTab = "files";
@@ -191,7 +191,7 @@ describe("hostWorkspaceMemory", () => {
     panel.aiSession = null;
     panel.deskOpen = true;
     panel.deskSession = "host-b";
-    panel.apps.browser = { open: true, minimized: false, maximized: false };
+    panel.apps.browser = { open: true, minimized: false, maximized: false, snapped: false };
     panel.focusOrder = ["browser"];
     captureHostWorkspace("host-b");
     expect(peekHostWorkspace("host-b")?.panel).toBe("desktop");
@@ -218,7 +218,7 @@ describe("hostWorkspaceMemory", () => {
     } = await import("./hostWorkspaceMemory");
     panel.deskOpen = true;
     panel.deskSession = "host-a";
-    panel.apps.processes = { open: true, minimized: false, maximized: false };
+    panel.apps.processes = { open: true, minimized: false, maximized: false, snapped: false };
     panel.focusOrder = ["processes"];
     panel.frames = {
       processes: { x: 40, y: 30, width: 800, height: 500 },
@@ -256,7 +256,7 @@ describe("hostWorkspaceMemory", () => {
     } = await import("./hostWorkspaceMemory");
     panel.deskOpen = true;
     panel.deskSession = "host-markdown";
-    panel.apps.filewisely = { open: true, minimized: false, maximized: true };
+    panel.apps.filewisely = { open: true, minimized: false, maximized: true, snapped: false };
     panel.focusOrder = ["filewisely"];
 
     closeDesktopRemembering();
@@ -271,6 +271,7 @@ describe("hostWorkspaceMemory", () => {
       open: true,
       minimized: false,
       maximized: true,
+      snapped: false,
     });
   });
 

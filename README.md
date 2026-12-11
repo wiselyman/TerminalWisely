@@ -6,7 +6,7 @@
 
 **English** | [中文](./README.zh-CN.md)
 
-**Current version: 0.1.5** · **Latest release: [Download the latest version](https://github.com/wiselyman/TerminalWisely/releases/latest)**
+**Current version: 0.1.6** · **Latest release: [Download the latest version](https://github.com/wiselyman/TerminalWisely/releases/latest)**
 
 **AI ops, a desktop-style remote Linux, and one Workbench for files.** Connect SSH hosts, work on the host as if it had a desktop, talk to AI on the same session, and open remote files for edit or preview without leaving the app.
 

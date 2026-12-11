@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { FoldVertical } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { isExtractableArchivePath } from "../lib/archivePath";
 import { formatAppError } from "../lib/formatAppError";
@@ -922,6 +923,17 @@ export function LocalFsPanel({
             </button>
             <button
               type="button"
+              className="local-fs-tool-btn"
+              data-testid="local-fs-tree-collapse-all"
+              onClick={() => useLocalFsStore.getState().collapseAllDirectories()}
+              disabled={loadingRoot}
+              title={t("localFs.collapseAll")}
+              aria-label={t("localFs.collapseAll")}
+            >
+              <FoldVertical size={14} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
               className={`local-fs-tool-btn${showHidden ? " is-active" : ""}`}
               onClick={() => setShowHidden(!showHidden)}
               disabled={loadingRoot}
@@ -1039,36 +1051,6 @@ export function LocalFsPanel({
             </div>
           ) : null}
         </div>
-        ) : null}
-
-        {/* Home sits above the file tree (no chevron), same slot as IDE workspace root. */}
-        {showFilesUi && rootPath ? (
-          <div
-            className={`local-fs-tree-root${contentsPath === rootPath || selectedPath === rootPath ? " is-selected" : ""}`}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              openEntryMenu(e, {
-                path: rootPath,
-                name: rootLabel === "~" ? t("localFs.home") : rootLabel,
-                kind: "directory",
-              });
-            }}
-          >
-            <button
-              type="button"
-              className="local-fs-tree-root-label"
-              title={rootPath}
-              onClick={() => {
-                clearInlineSearch();
-                void openDirectory(rootPath);
-              }}
-            >
-              {rootLabel === "~" ? t("localFs.home") : rootLabel}
-              {loadingRoot ? (
-                <span className="local-fs-tree-spinner" aria-hidden />
-              ) : null}
-            </button>
-          </div>
         ) : null}
 
         {showFilesUi ? (

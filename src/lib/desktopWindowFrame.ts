@@ -70,6 +70,47 @@ export function centerDesktopFrame(bounds: Bounds): DesktopWindowFrame {
   );
 }
 
+/** Cascaded float step so a launched app does not fully cover its source window. */
+export const DESKTOP_CASCADE_STEP = 56;
+
+export function framesNearlyEqual(
+  a: DesktopWindowFrame,
+  b: DesktopWindowFrame,
+  tolerance = 8,
+): boolean {
+  return (
+    Math.abs(a.x - b.x) <= tolerance &&
+    Math.abs(a.y - b.y) <= tolerance &&
+    Math.abs(a.width - b.width) <= tolerance &&
+    Math.abs(a.height - b.height) <= tolerance
+  );
+}
+
+/** Place a window a step down-right from `source`, clamped to the surface. */
+export function cascadeDesktopFrame(
+  source: DesktopWindowFrame,
+  bounds: Bounds,
+  step = DESKTOP_CASCADE_STEP,
+): DesktopWindowFrame {
+  return clampDesktopFrame(
+    {
+      x: source.x + step,
+      y: source.y + step,
+      width: source.width,
+      height: source.height,
+    },
+    bounds,
+  );
+}
+
+/** Synthetic clamp box when the live surface size is unknown. */
+export function boundsForCascade(source: DesktopWindowFrame, step = DESKTOP_CASCADE_STEP): Bounds {
+  return {
+    width: source.x + source.width + step * 2,
+    height: source.y + source.height + step * 2,
+  };
+}
+
 export function moveDesktopFrame(
   start: DesktopWindowFrame,
   dx: number,

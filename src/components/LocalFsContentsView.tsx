@@ -428,6 +428,7 @@ export function LocalFsContentsView({
     >
       {marqueeEl}
       <div className="local-fs-list-header" role="row">
+        <span className="local-fs-list-header-icon-spacer" aria-hidden="true" />
         {sortableHeader("name", t("localFs.colName"))}
         <div role="columnheader">{t("localFs.colPermissions")}</div>
         <div role="columnheader">{t("localFs.colOwner")}</div>

@@ -130,6 +130,8 @@ export interface LocalFsState {
   setViewMode: (mode: LocalFsViewMode) => void;
   setClipboard: (clip: FsClipboard | null) => void;
   setShowHidden: (show: boolean) => void;
+  /** Keep the tree root open; collapse every nested directory. */
+  collapseAllDirectories: () => void;
   initTree: (path?: string) => Promise<void>;
   /** Select + show folder in the right pane (tree expand only via chevron). */
   openDirectory: (
@@ -320,6 +322,11 @@ export const useLocalFsStore = create<LocalFsState>((set, get) => ({
     }
     set({ showHidden: show });
     void get().refreshTree();
+  },
+
+  collapseAllDirectories: () => {
+    const rootPath = get().rootPath;
+    set({ expandedPaths: rootPath ? [rootPath] : [] });
   },
 
   initTree: async (path = "~") => {

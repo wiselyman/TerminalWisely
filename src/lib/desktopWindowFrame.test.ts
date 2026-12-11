@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   browserDesktopIsFront,
+  cascadeDesktopFrame,
   centerDesktopFrame,
   desktopWindowDragBounds,
+  framesNearlyEqual,
   moveDesktopFrame,
   resizeDesktopFrame,
 } from "./desktopWindowFrame";
@@ -16,6 +18,19 @@ describe("desktopWindowFrame", () => {
     expect(frame.height).toBeLessThanOrEqual(bounds.height);
     expect(frame.x).toBeGreaterThan(0);
     expect(frame.y).toBeGreaterThan(0);
+  });
+
+  it("cascades a frame down-right from a source window and detects near-equal frames", () => {
+    const source = { x: 80, y: 60, width: 900, height: 620 };
+    const cascaded = cascadeDesktopFrame(source, bounds);
+    expect(cascaded.x).toBeGreaterThan(source.x);
+    expect(cascaded.y).toBeGreaterThan(source.y);
+    expect(cascaded.width).toBe(source.width);
+    expect(cascaded.height).toBe(source.height);
+    expect(cascaded.x + cascaded.width).toBeLessThanOrEqual(bounds.width);
+    expect(cascaded.y + cascaded.height).toBeLessThanOrEqual(bounds.height);
+    expect(framesNearlyEqual(source, { ...source })).toBe(true);
+    expect(framesNearlyEqual(source, cascaded)).toBe(false);
   });
 
   it("moves and resizes without leaving the surface", () => {

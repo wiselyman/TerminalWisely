@@ -190,6 +190,7 @@ describe("desktopStore", () => {
       open: true,
       minimized: false,
       maximized: true,
+      snapped: false,
     });
     expect(useDesktopStore.getState().sessionId).toBeNull();
     expect(useDesktopStore.getState().apps.processes.open).toBe(false);

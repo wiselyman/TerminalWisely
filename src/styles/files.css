@@ -28,8 +28,7 @@
   min-height: 360px;
   border: 1px solid var(--tw-glass-border);
   border-radius: var(--tw-radius-xl);
-  background: var(--tw-glass);
-  backdrop-filter: blur(var(--tw-chrome-blur)) saturate(1.35);
+  background: transparent;
   box-shadow: var(--tw-elevated-shadow);
   overflow: hidden;
 }
@@ -198,8 +197,9 @@ body.preview-float-resizing {
   gap: 6px;
   align-items: center;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--tw-surface-2);
-  background: var(--tw-surface);
+  border-bottom: 1px solid var(--tw-chrome-hairline);
+  background: var(--tw-glass);
+  backdrop-filter: blur(var(--tw-chrome-blur)) saturate(1.35);
   min-width: 0;
 }
 
@@ -1164,17 +1164,16 @@ body.preview-float-resizing {
 }
 
 
-.preview-float-window,
 .local-fs-panel {
   border-color: var(--tw-border);
   background: var(--tw-surface);
   box-shadow: var(--tw-panel-shadow);
 }
 
-.preview-panel-head,
-.local-fs-toolbar {
+.preview-panel-head {
   border-color: var(--tw-border);
-  background: var(--tw-bg);
+  background: var(--tw-glass);
+  backdrop-filter: blur(var(--tw-chrome-blur)) saturate(1.35);
 }
 
 .local-fs-path-breadcrumb {
@@ -1183,13 +1182,22 @@ body.preview-float-resizing {
 }
 
 /* Files surfaces share a calmer Finder-like hierarchy in local and SSH views. */
-.desktop-app-window-head.has-visible-title,
+.desktop-app-window-head.has-visible-title {
+  min-height: 28px;
+  height: 28px;
+  padding-inline: 10px;
+  background: var(--tw-glass);
+  backdrop-filter: blur(var(--tw-chrome-blur)) saturate(1.35);
+  border-bottom-color: var(--tw-chrome-hairline);
+}
+
 .desktop-app-window-head.preview-panel-head:has(.filewisely-document-tabs) {
   min-height: 36px;
   height: 36px;
   padding-inline: 10px;
-  background: var(--tw-titlebar-bg);
-  border-bottom-color: var(--tw-glass-border);
+  background: var(--tw-glass);
+  backdrop-filter: blur(var(--tw-chrome-blur)) saturate(1.35);
+  border-bottom-color: var(--tw-chrome-hairline);
 }
 
 .desktop-app-window-head.has-visible-title .desktop-app-window-title {
@@ -1203,8 +1211,8 @@ body.preview-float-resizing {
 .local-desktop-files-toolbar {
   gap: 6px;
   padding: 8px 10px;
-  background: var(--tw-titlebar-bg);
-  border-bottom: 1px solid var(--tw-glass-border);
+  background: var(--tw-surface);
+  border-bottom: 1px solid var(--tw-border);
 }
 
 .local-fs-tool-group {
@@ -1224,16 +1232,7 @@ body.preview-float-resizing {
 
 .local-fs-split-tree,
 .local-fs-split > .local-fs-split-tree {
-  background: color-mix(in srgb, var(--tw-surface-2) 52%, var(--tw-bg));
-}
-
-.local-fs-tree-root {
-  min-height: 34px;
-  background: color-mix(in srgb, var(--tw-surface-2) 70%, var(--tw-bg));
-}
-
-.local-fs-tree-root.is-selected {
-  background: color-mix(in srgb, var(--tw-accent) 12%, var(--tw-surface));
+  background: var(--tw-tree-pane);
 }
 
 .local-fs-tree-row {
