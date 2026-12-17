@@ -20,7 +20,8 @@ export type DesktopAppId =
   | "terminal"
   | "aiLocal"
   | "aiLinux"
-  | "filewisely";
+  | "filewisely"
+  | "portforward";
 
 export interface DesktopAppWindow {
   open: boolean;
@@ -49,6 +50,7 @@ function idleApps(): AppsState {
     aiLocal: idleApp(),
     aiLinux: idleApp(),
     filewisely: idleApp(),
+    portforward: idleApp(),
   };
 }
 
@@ -311,7 +313,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => {
       // Until their target-aware providers are connected, Local clicks must
       // never fall through to the active SSH session.
       if (
-        (target.kind === "local" && app === "aiLinux") ||
+        (target.kind === "local" && (app === "aiLinux" || app === "portforward")) ||
         (isSshDesktopTarget(target) && app === "aiLocal")
       ) return;
 
@@ -368,7 +370,8 @@ export const useDesktopStore = create<DesktopState>((set, get) => {
         app === "terminal" ||
         app === "aiLocal" ||
         app === "aiLinux" ||
-        app === "filewisely"
+        app === "filewisely" ||
+        app === "portforward"
       ) {
         const snapPlacements = { ...get().snapPlacements };
         delete snapPlacements[app];

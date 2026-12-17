@@ -36,13 +36,31 @@ impl Drop for SocksBridge {
     }
 }
 
+pub async fn bind_loopback(port: u16) -> AppResult<TcpListener> {
+    TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port)))
+        .await
+        .map_err(|err| {
+            if err.kind() == std::io::ErrorKind::AddrInUse {
+                AppError::msg(format!("ERR_PORT_BUSY {port}"))
+            } else {
+                AppError::msg(format!("socks bind failed: {err}"))
+            }
+        })
+}
+
 impl SocksBridge {
     pub async fn start(
         handle: Arc<Mutex<client::Handle<ClientHandler>>>,
     ) -> AppResult<Self> {
-        let listener = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
-            .await
-            .map_err(|e| AppError::msg(format!("socks bind failed: {e}")))?;
+        Self::start_on(handle, 0).await
+    }
+
+    /// Bind a chosen loopback port (`0` picks an ephemeral port).
+    pub async fn start_on(
+        handle: Arc<Mutex<client::Handle<ClientHandler>>>,
+        port: u16,
+    ) -> AppResult<Self> {
+        let listener = bind_loopback(port).await?;
         let port = listener
             .local_addr()
             .map_err(|e| AppError::msg(format!("socks local_addr: {e}")))?
@@ -231,6 +249,8 @@ async fn write_socks_reply(
 
 #[cfg(test)]
 mod tests {
+    use super::bind_loopback;
+
     #[test]
     fn socks_reply_layout() {
         let port = 1080u16;
@@ -258,6 +278,17 @@ mod tests {
             !code.contains(".wait()"),
             "socks relay must not use channel.wait (aborts TLS)"
         );
+    }
+
+    #[tokio::test]
+    async fn specified_port_is_bound_and_a_second_bind_is_busy() {
+        let listener = bind_loopback(0).await.expect("ephemeral bind");
+        let port = listener.local_addr().unwrap().port();
+        let err = bind_loopback(port).await.expect_err("port still held");
+        assert!(err.to_string().contains(&format!("ERR_PORT_BUSY {port}")));
+        drop(listener);
+        let again = bind_loopback(port).await.expect("port released");
+        assert_eq!(again.local_addr().unwrap().port(), port);
     }
 
     #[test]

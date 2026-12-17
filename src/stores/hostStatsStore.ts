@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { inferOsIdFromName } from "../lib/osLogos";
+import { nextSshPollDelayMs } from "../lib/sshPollBackoff";
 import type { HostStatsSnapshot } from "../types";
 import { useFindStore } from "./findStore";
 import { useSessionStore } from "./sessionStore";
@@ -12,6 +13,24 @@ import {
 } from "../lib/workspacePanelWidth";
 
 const HISTORY_LIMIT = 30;
+
+let hostStatsInflight = false;
+let lastHostStatsDurationMs = 0;
+let lastHostLoad1: number | null = null;
+
+/** Delay until the next host-stats poll for the active session. */
+export function nextHostStatsPollDelayMs(): number {
+  return nextSshPollDelayMs({
+    lastDurationMs: lastHostStatsDurationMs,
+    load1: lastHostLoad1,
+  });
+}
+
+export function resetHostStatsPollBackoff(): void {
+  lastHostStatsDurationMs = 0;
+  lastHostLoad1 = null;
+  hostStatsInflight = false;
+}
 
 export interface HostStatsHistoryPoint {
   cpu: number;
@@ -117,7 +136,8 @@ export const useHostStatsStore = create<HostStatsState>((set, get) => ({
       error: null,
     }),
 
-  resetForSession: () =>
+  resetForSession: () => {
+    resetHostStatsPollBackoff();
     set({
       snapshot: null,
       error: null,
@@ -131,18 +151,25 @@ export const useHostStatsStore = create<HostStatsState>((set, get) => ({
       history: [],
       prevNetworkSample: null,
       prevDiskIoSample: null,
-    }),
+    });
+  },
 
   fetchStats: async (sessionId, options) => {
+    if (hostStatsInflight) {
+      return;
+    }
     const initial = options?.initial ?? get().snapshot == null;
     if (initial) {
       set({ loading: true, error: null, activeSessionId: sessionId });
     }
 
+    hostStatsInflight = true;
+    const startedAt = Date.now();
     try {
       const snapshot = await invoke<HostStatsSnapshot>("get_host_stats", {
         request: { session_id: sessionId },
       });
+      lastHostLoad1 = snapshot.load_avg?.[0] ?? null;
       const totals = sumNetworkBytes(snapshot);
       const memPercent =
         snapshot.memory_total_bytes > 0
@@ -230,6 +257,9 @@ export const useHostStatsStore = create<HostStatsState>((set, get) => ({
         loading: false,
         error: String(err),
       });
+    } finally {
+      lastHostStatsDurationMs = Math.max(0, Date.now() - startedAt);
+      hostStatsInflight = false;
     }
   },
 }));

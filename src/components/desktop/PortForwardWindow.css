@@ -1,0 +1,237 @@
+.port-forward-body,
+.port-forward-window {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.port-forward-window {
+  gap: var(--tw-space-2);
+  padding: var(--tw-space-2);
+  color: var(--tw-fg);
+  font-size: var(--tw-font-dense);
+}
+
+.port-forward-table-wrap {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.port-forward-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--tw-font-dense);
+}
+
+.port-forward-table th,
+.port-forward-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--tw-border);
+  text-align: left;
+  vertical-align: middle;
+  color: var(--tw-fg);
+}
+
+.port-forward-table th {
+  color: var(--tw-fg-muted);
+  font-weight: 600;
+}
+
+.port-forward-col-kind {
+  width: 5.5rem;
+}
+
+.port-forward-intent-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tw-space-2);
+}
+
+.port-forward-intent-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--tw-space-2);
+}
+
+.port-forward-intent-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 104px;
+  padding: var(--tw-space-2);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius-md);
+  background: var(--tw-surface);
+  color: var(--tw-fg);
+  font-size: var(--tw-font-dense);
+  cursor: pointer;
+}
+
+.port-forward-intent-card:hover,
+.port-forward-intent-card:focus-visible {
+  border-color: var(--tw-accent-emphasis);
+  outline: none;
+}
+
+.port-forward-intent-flow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.port-forward-intent-node {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius-md);
+  background: var(--tw-bg);
+  color: var(--tw-fg);
+  text-align: center;
+  line-height: 1.2;
+}
+
+.port-forward-intent-arrow {
+  flex: 0 0 auto;
+  color: var(--tw-fg-muted);
+}
+
+.port-forward-intent-title {
+  color: var(--tw-fg);
+  font-weight: 600;
+}
+
+.port-forward-intent-caption {
+  color: var(--tw-fg-muted);
+  line-height: 1.2;
+  text-align: center;
+}
+
+.port-forward-intent-cancel,
+.port-forward-kind-chip {
+  box-sizing: border-box;
+  height: 28px;
+  border: 1px solid var(--tw-border);
+  background: var(--tw-surface);
+  color: var(--tw-fg);
+  border-radius: var(--tw-radius-md);
+  font-size: var(--tw-font-dense);
+  flex: 0 0 auto;
+  padding: 0 8px;
+  cursor: pointer;
+}
+
+.port-forward-intent-cancel {
+  align-self: flex-start;
+}
+
+.port-forward-kind-chip {
+  width: 100%;
+}
+
+.port-forward-kind-chip:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.port-forward-col-port {
+  width: 7rem;
+}
+
+.port-forward-col-actions {
+  width: 8.5rem;
+}
+
+.port-forward-table input,
+.port-forward-add,
+.port-forward-actions button,
+.port-forward-result button {
+  box-sizing: border-box;
+  height: 28px;
+  border: 1px solid var(--tw-border);
+  background: var(--tw-surface);
+  color: var(--tw-fg);
+  border-radius: var(--tw-radius-md);
+  font-size: var(--tw-font-dense);
+}
+
+.port-forward-table input {
+  width: 100%;
+  min-width: 0;
+  padding: 0 8px;
+}
+
+.port-forward-table input:focus {
+  outline: none;
+  border-color: var(--tw-accent-emphasis);
+}
+
+.port-forward-port {
+  display: flex;
+  align-items: center;
+  gap: var(--tw-space-2);
+  min-width: 0;
+}
+
+.port-forward-port input {
+  flex: 1 1 auto;
+}
+
+.port-forward-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--tw-space-2);
+  flex: 0 0 auto;
+}
+
+.port-forward-actions button,
+.port-forward-add,
+.port-forward-result button {
+  flex: 0 0 auto;
+  padding: 0 8px;
+  cursor: pointer;
+}
+
+.port-forward-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tw-space-2);
+  color: var(--tw-fg);
+}
+
+.port-forward-result-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.port-forward-address-value {
+  color: var(--tw-fg);
+  font-weight: 600;
+}
+
+.port-forward-add {
+  align-self: flex-start;
+  width: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.port-forward-meta {
+  color: var(--tw-fg-muted);
+}
+
+.port-forward-error {
+  color: var(--tw-danger);
+}

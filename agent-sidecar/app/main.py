@@ -745,14 +745,22 @@ async def media_fetch(body: dict[str, Any], _: AuthDep) -> dict[str, Any]:
 @app.post("/v1/runtime/config", response_model=RuntimeConfigResponse)
 async def runtime_config(body: RuntimeConfigRequest, _: AuthDep) -> RuntimeConfigResponse:
     """Apply model/provider settings in-process (model switch without restart)."""
-    applied = paths.apply_runtime_config(
-        provider=body.provider,
-        model=body.model,
-        base_url=body.base_url,
-        ollama_base_url=body.ollama_base_url,
-        api_key=body.api_key if body.api_key is not None else "",
-        security_mode=body.security_mode,
-    )
+    if body.agent_bin_dirs is not None:
+        from app.runtime.local_cli import set_bin_dir_overrides
+
+        set_bin_dir_overrides(body.agent_bin_dirs)
+    if body.model_fields_set == {"agent_bin_dirs"}:
+        # Install-dir only update: keep the live model/provider env untouched.
+        applied = paths.apply_runtime_config()
+    else:
+        applied = paths.apply_runtime_config(
+            provider=body.provider,
+            model=body.model,
+            base_url=body.base_url,
+            ollama_base_url=body.ollama_base_url,
+            api_key=body.api_key if body.api_key is not None else "",
+            security_mode=body.security_mode,
+        )
     return RuntimeConfigResponse(
         ok=True,
         provider=applied["provider"],
@@ -766,6 +774,7 @@ async def runtime_config(body: RuntimeConfigRequest, _: AuthDep) -> RuntimeConfi
 async def runtime_probe(
     _: AuthDep,
     kind: str = Query("builtin"),
+    dir: str | None = Query(None),
 ) -> RuntimeProbeResponse:
     """Probe install/auth readiness for Builtin / local Cursor / Codex / Claude."""
     raw = (kind or "builtin").strip().lower()
@@ -777,6 +786,11 @@ async def runtime_probe(
         from app.runtime.builtin import BuiltinRuntime
 
         p = BuiltinRuntime().probe()
+    elif dir is not None:
+        # Preview an install dir before it is saved (or "" = ignore the saved one).
+        from app.runtime.local_cli import probe_local_cli
+
+        p = await asyncio.to_thread(probe_local_cli, raw, dir)  # type: ignore[arg-type]
     elif raw == "cursor":
         from app.runtime.cursor_runtime import probe_cursor
 

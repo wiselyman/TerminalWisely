@@ -1,5 +1,7 @@
 //! AI settings catalog. API keys stay in the OS keychain.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 use uuid::Uuid;
@@ -36,6 +38,9 @@ struct StoredSettings {
     /// Composer agent: builtin | cursor | codex | claude (same persistence as model).
     #[serde(default)]
     agent_runtime: String,
+    /// Optional install directory per local agent CLI (cursor | codex | claude).
+    #[serde(default)]
+    agent_bin_dirs: BTreeMap<String, String>,
     /// Legacy field — ignored. Local Cursor CLI uses `cursor-agent login`.
     #[serde(default, skip_serializing)]
     cursor_api_key: Option<String>,
@@ -48,6 +53,8 @@ pub struct AiSettingsView {
     pub security_mode: String,
     #[serde(default = "default_agent_runtime")]
     pub agent_runtime: String,
+    #[serde(default)]
+    pub agent_bin_dirs: BTreeMap<String, String>,
 }
 
 fn default_agent_runtime() -> String {
@@ -60,6 +67,7 @@ pub struct AiSettingsUpdate {
     pub profiles: Option<Vec<AiModelProfile>>,
     pub security_mode: Option<String>,
     pub agent_runtime: Option<String>,
+    pub agent_bin_dirs: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -83,6 +91,30 @@ fn normalize_agent_runtime(raw: &str) -> String {
     }
 }
 
+/// Keep only the local agent CLIs we support, trimmed, with non-empty paths.
+fn normalize_agent_bin_dirs(raw: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    raw.iter()
+        .filter_map(|(kind, dir)| {
+            let kind = kind.trim();
+            let dir = dir.trim();
+            let known = matches!(kind, "cursor" | "codex" | "claude");
+            (known && !dir.is_empty()).then(|| (kind.to_string(), dir.to_string()))
+        })
+        .collect()
+}
+
+/// JSON for the sidecar (`TW_AI_AGENT_BIN_DIRS` / `/v1/runtime/config`).
+pub fn agent_bin_dirs_json(raw: &BTreeMap<String, String>) -> String {
+    serde_json::to_string(&normalize_agent_bin_dirs(raw)).unwrap_or_else(|_| "{}".into())
+}
+
+/// Saved install directories as JSON; `{}` when nothing is configured or unreadable.
+pub fn load_agent_bin_dirs_json(app: &AppHandle) -> String {
+    load_stored(app)
+        .map(|s| agent_bin_dirs_json(&s.agent_bin_dirs))
+        .unwrap_or_else(|_| "{}".into())
+}
+
 fn sanitize_profiles(mut s: StoredSettings) -> StoredSettings {
     s.profiles.retain(|p| p.model.trim().len() > 0 && !is_placeholder_profile(p));
     if s.active_profile_id.is_empty()
@@ -91,6 +123,7 @@ fn sanitize_profiles(mut s: StoredSettings) -> StoredSettings {
         s.active_profile_id = s.profiles.first().map(|p| p.id.clone()).unwrap_or_default();
     }
     s.agent_runtime = normalize_agent_runtime(&s.agent_runtime);
+    s.agent_bin_dirs = normalize_agent_bin_dirs(&s.agent_bin_dirs);
     // Drop legacy Cursor API key from disk on next save.
     s.cursor_api_key = None;
     s
@@ -102,6 +135,7 @@ fn empty_settings() -> StoredSettings {
         profiles: vec![],
         security_mode: "safe".into(),
         agent_runtime: "builtin".into(),
+        agent_bin_dirs: BTreeMap::new(),
         cursor_api_key: None,
     }
 }
@@ -212,6 +246,7 @@ fn to_view(mut s: StoredSettings) -> AiSettingsView {
         profiles: s.profiles,
         security_mode: s.security_mode,
         agent_runtime: normalize_agent_runtime(&s.agent_runtime),
+        agent_bin_dirs: normalize_agent_bin_dirs(&s.agent_bin_dirs),
     }
 }
 
@@ -233,6 +268,9 @@ pub fn save_ai_settings(app: &AppHandle, update: AiSettingsUpdate) -> AppResult<
     }
     if let Some(runtime) = update.agent_runtime {
         s.agent_runtime = normalize_agent_runtime(&runtime);
+    }
+    if let Some(dirs) = update.agent_bin_dirs {
+        s.agent_bin_dirs = normalize_agent_bin_dirs(&dirs);
     }
     let profiles_were_set = update.profiles.is_some();
     if let Some(profiles) = update.profiles {
@@ -488,7 +526,51 @@ fn extract_sidecar_error_detail(body: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::normalize_agent_runtime;
+    use super::{normalize_agent_bin_dirs, normalize_agent_runtime};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn agent_bin_dirs_keep_known_agents_and_trim() {
+        let mut raw = BTreeMap::new();
+        raw.insert(" cursor ".to_string(), " /opt/cursor ".to_string());
+        raw.insert("codex".to_string(), "   ".to_string());
+        raw.insert("claude".to_string(), "/opt/claude".to_string());
+        raw.insert("unknown".to_string(), "/opt/x".to_string());
+        let out = normalize_agent_bin_dirs(&raw);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out.get("cursor").map(String::as_str), Some("/opt/cursor"));
+        assert_eq!(out.get("claude").map(String::as_str), Some("/opt/claude"));
+    }
+
+    #[test]
+    fn old_settings_without_agent_bin_dirs_still_load() {
+        let stored: super::StoredSettings = serde_json::from_str(
+            r#"{"active_profile_id":"","profiles":[],"security_mode":"safe","agent_runtime":"builtin"}"#,
+        )
+        .unwrap();
+        assert!(stored.agent_bin_dirs.is_empty());
+    }
+
+    #[test]
+    fn update_can_carry_only_agent_bin_dirs() {
+        let update: super::AiSettingsUpdate =
+            serde_json::from_str(r#"{"agent_bin_dirs":{"codex":"/opt/codex"}}"#).unwrap();
+        assert!(update.profiles.is_none() && update.agent_runtime.is_none());
+        assert_eq!(
+            update.agent_bin_dirs.unwrap().get("codex").map(String::as_str),
+            Some("/opt/codex")
+        );
+    }
+
+    #[test]
+    fn sidecar_json_lists_only_cleaned_dirs() {
+        let mut raw = BTreeMap::new();
+        raw.insert("codex".to_string(), "/opt/codex".to_string());
+        raw.insert("nope".to_string(), "/opt/x".to_string());
+        let json = super::agent_bin_dirs_json(&raw);
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value, serde_json::json!({"codex": "/opt/codex"}));
+    }
 
     #[test]
     fn agent_runtime_normalizes() {
@@ -519,6 +601,7 @@ mod tests {
             }],
             security_mode: "safe".into(),
             agent_runtime: "builtin".into(),
+            agent_bin_dirs: BTreeMap::new(),
             cursor_api_key: None,
         };
         assert!(super::open_profile_secrets(&mut settings, &secrets).unwrap());

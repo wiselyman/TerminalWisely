@@ -4,6 +4,7 @@
 //! - `start`: direct `channel_open_direct_tcpip` (can RST under handle lock contention)
 //! - `start_via_socks`: local accept → SOCKS5 CONNECT to our SocksBridge (proven path)
 
+use std::io::ErrorKind;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::Mutex as StdMutex;
@@ -52,14 +53,49 @@ fn track_child(children: &Arc<StdMutex<Vec<JoinHandle<()>>>>, task: JoinHandle<(
 
 impl TcpTunnel {
     /// Prefer this: relay each accept through the in-process SOCKS5 bridge.
+    /// Binds an ephemeral local port. Browser tunnels keep using this path.
     pub async fn start_via_socks(
         socks_port: u16,
         remote_host: String,
         remote_port: u16,
     ) -> AppResult<Self> {
-        let listener = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
+        Self::start_via_socks_on(socks_port, remote_host, remote_port, 0).await
+    }
+
+    /// Prefer the same local port as the remote one so the page's `Host` header
+    /// (`127.0.0.1:<port>`) matches what the user typed; many servers reject other ports.
+    /// Falls back to an ephemeral port when that port is already taken on this computer.
+    pub async fn start_via_socks_preferring(
+        socks_port: u16,
+        remote_host: String,
+        remote_port: u16,
+    ) -> AppResult<Self> {
+        match Self::start_via_socks_on(socks_port, remote_host.clone(), remote_port, remote_port)
             .await
-            .map_err(|e| AppError::msg(format!("tunnel bind failed: {e}")))?;
+        {
+            Ok(tunnel) => Ok(tunnel),
+            Err(err) if err.to_string().contains("ERR_PORT_BUSY") => {
+                Self::start_via_socks_on(socks_port, remote_host, remote_port, 0).await
+            }
+            Err(err) => Err(err),
+        }
+    }
+
+    /// Same relay as [`Self::start_via_socks`], bound to `local_port` (`0` = ephemeral).
+    pub async fn start_via_socks_on(
+        socks_port: u16,
+        remote_host: String,
+        remote_port: u16,
+        local_port: u16,
+    ) -> AppResult<Self> {
+        let listener = match TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], local_port))).await
+        {
+            Ok(listener) => listener,
+            Err(err) if err.kind() == ErrorKind::AddrInUse => {
+                return Err(AppError::msg(format!("ERR_PORT_BUSY {local_port}")));
+            }
+            Err(err) => return Err(AppError::msg(format!("tunnel bind failed: {err}"))),
+        };
         let local_port = listener
             .local_addr()
             .map_err(|e| AppError::msg(format!("tunnel local_addr: {e}")))?
@@ -248,6 +284,8 @@ async fn relay_direct(
 
 #[cfg(test)]
 mod tests {
+    use super::TcpTunnel;
+
     #[test]
     fn rewrite_url_uses_local_port() {
         let local = 54321u16;
@@ -259,5 +297,58 @@ mod tests {
                 .unwrap_or("/")
         );
         assert_eq!(rewritten, "http://127.0.0.1:54321/app?x=1");
+    }
+
+    #[tokio::test]
+    async fn ephemeral_bind_still_picks_a_port() {
+        let tunnel = TcpTunnel::start_via_socks(1, "127.0.0.1".into(), 9)
+            .await
+            .unwrap();
+        assert_ne!(tunnel.local_port, 0);
+    }
+
+    #[tokio::test]
+    async fn specified_local_port_is_bound() {
+        let probe = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = probe.local_addr().unwrap().port();
+        drop(probe);
+        let tunnel = TcpTunnel::start_via_socks_on(1, "127.0.0.1".into(), 9, port)
+            .await
+            .unwrap();
+        assert_eq!(tunnel.local_port, port);
+    }
+
+    #[tokio::test]
+    async fn preferring_uses_the_remote_port_when_free() {
+        let probe = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = probe.local_addr().unwrap().port();
+        drop(probe);
+        let tunnel = TcpTunnel::start_via_socks_preferring(1, "127.0.0.1".into(), port)
+            .await
+            .unwrap();
+        assert_eq!(tunnel.local_port, port, "Host header port should match the typed URL");
+    }
+
+    #[tokio::test]
+    async fn preferring_falls_back_when_the_remote_port_is_busy_locally() {
+        let probe = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = probe.local_addr().unwrap().port();
+        let tunnel = TcpTunnel::start_via_socks_preferring(1, "127.0.0.1".into(), port)
+            .await
+            .expect("fallback to an ephemeral port");
+        assert_ne!(tunnel.local_port, port);
+        assert_ne!(tunnel.local_port, 0);
+    }
+
+    #[tokio::test]
+    async fn occupied_local_port_is_busy_not_a_server() {
+        let probe = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = probe.local_addr().unwrap().port();
+        let text = match TcpTunnel::start_via_socks_on(1, "127.0.0.1".into(), 9, port).await {
+            Err(err) => err.to_string(),
+            Ok(_) => panic!("occupied port should not bind"),
+        };
+        assert!(text.contains(&format!("ERR_PORT_BUSY {port}")));
+        assert!(!text.contains("db-"));
     }
 }

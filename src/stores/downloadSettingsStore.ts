@@ -12,9 +12,13 @@ function loadPreferredDownloadDir(): string | null {
   }
 }
 
+export type SettingsTab = "general" | "models" | "agents";
+
 interface DownloadSettingsState {
   preferredDownloadDir: string | null;
   settingsOpen: boolean;
+  settingsTab: SettingsTab;
+  setSettingsTab: (tab: SettingsTab) => void;
   setPreferredDownloadDir: (path: string | null) => void;
   setSettingsOpen: (open: boolean) => void;
   pickDownloadDirectory: (title?: string) => Promise<string | null>;
@@ -25,6 +29,9 @@ interface DownloadSettingsState {
 export const useDownloadSettingsStore = create<DownloadSettingsState>((set, get) => ({
   preferredDownloadDir: loadPreferredDownloadDir(),
   settingsOpen: false,
+  settingsTab: "general",
+
+  setSettingsTab: (tab) => set({ settingsTab: tab }),
 
   setPreferredDownloadDir: (path) => {
     if (path) {
@@ -69,6 +76,6 @@ export const useDownloadSettingsStore = create<DownloadSettingsState>((set, get)
   },
 }));
 
-export function openAppSettings() {
-  useDownloadSettingsStore.getState().setSettingsOpen(true);
+export function openAppSettings(tab: SettingsTab = "general") {
+  useDownloadSettingsStore.setState({ settingsOpen: true, settingsTab: tab });
 }

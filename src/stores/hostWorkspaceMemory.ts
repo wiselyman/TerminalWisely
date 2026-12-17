@@ -113,6 +113,7 @@ function cloneDesktopUi(
       aiLocal: copy(apps.aiLocal),
       aiLinux: copy(apps.aiLinux),
       filewisely: copy(apps.filewisely),
+      portforward: copy(apps.portforward),
     },
     focusOrder: [...focusOrder],
     filesTab,
@@ -129,13 +130,14 @@ function idleApps(): Record<DesktopAppId, DesktopAppWindow> {
     aiLocal: { open: false, minimized: false, maximized: false, snapped: false },
     aiLinux: { open: false, minimized: false, maximized: false, snapped: false },
     filewisely: { open: false, minimized: false, maximized: false, snapped: false },
+    portforward: { open: false, minimized: false, maximized: false, snapped: false },
   };
 }
 
 /// Hide native browser overlays without destroying SOCKS/webviews.
 /// Only hide the *current* host — never `hide_all` (that blacks out WKWebViews
 /// for every host and breaks warm restore).
-function parkBrowserOverlays() {
+export function parkBrowserOverlays() {
   void useBrowserStore.getState().park();
 }
 

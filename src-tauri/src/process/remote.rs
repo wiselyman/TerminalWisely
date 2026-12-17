@@ -1,102 +1,215 @@
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::sync::Mutex;
 
 use crate::error::{AppError, AppResult};
-use crate::ssh::client::{exec_command, ClientHandler};
+use crate::ssh::client::{
+    exec_command, exec_command_capture_with_limits, ClientHandler, ExecCaptureLimits,
+};
 use crate::types::{ProcessEntry, ProcessListMode, ProcessListResult};
 use russh::client;
 
-/// One `ps` invocation. Rows are parsed in Rust, not with per-line awk.
-const PS_LIST_COMMAND: &str = "ps --no-headers -eo pid=,ppid=,pcpu=,rss=,comm= --sort=-pcpu 2>/dev/null | head -n 250 || ps -eo pid=,ppid=,pcpu=,rss=,comm= 2>/dev/null | head -n 250 || true";
+const COLLECT_LIMITS: ExecCaptureLimits = ExecCaptureLimits {
+    first_output: Some(Duration::from_secs(2)),
+    total: Some(Duration::from_secs(2)),
+    idle_after_output: Some(Duration::from_secs(1)),
+    abort_on_interactive_password: false,
+};
+
+async fn exec_collect(
+    handle: &Arc<Mutex<client::Handle<ClientHandler>>>,
+    command: &str,
+) -> AppResult<String> {
+    let (stdout, stderr, code, timed_out) =
+        exec_command_capture_with_limits(handle, command, None, COLLECT_LIMITS).await?;
+    if !stdout.trim().is_empty() {
+        return Ok(stdout);
+    }
+    if timed_out {
+        return Err(AppError::msg("远程进程采集超时"));
+    }
+    if code == 0 {
+        return Ok(stdout);
+    }
+    let detail = if !stderr.trim().is_empty() {
+        stderr.trim()
+    } else {
+        stdout.trim()
+    };
+    if detail.is_empty() {
+        Err(AppError::msg(format!("远程命令失败，退出码 {code}")))
+    } else {
+        Err(AppError::msg(format!(
+            "远程命令失败，退出码 {code}: {detail}"
+        )))
+    }
+}
+
+const RSS_MARK: &str = "--TW-RSS--";
+
+/// One exec per refresh: GNU/procps `ps` when it works, otherwise BusyBox `top` + `ps -o rss`.
+/// Rows are parsed in Rust, not with per-line awk or per-PID forks.
+fn ps_list_command() -> String {
+    format!(
+        "out=$(ps --no-headers -eo pid=,ppid=,pcpu=,rss=,comm= --sort=-pcpu 2>/dev/null | head -n 250)\n\
+if [ -z \"$out\" ]; then out=$(ps -eo pid=,ppid=,pcpu=,rss=,comm= 2>/dev/null | head -n 250); fi\n\
+if [ -n \"$out\" ]; then printf '%s\\n' \"$out\"; else\n{}\nfi\n",
+        busybox_list_command()
+    )
+}
 
 /// One `ss` (or `lsof`) plus a pid/ppid table. Parent ports are attached in Rust.
 const PORTS_LIST_COMMAND: &str = "ss -H -tlnp 2>/dev/null || lsof -nP -iTCP -sTCP:LISTEN -F pcn 2>/dev/null || true\nprintf '\\n--TW-PPID--\\n'\nps --no-headers -eo pid=,ppid= 2>/dev/null || ps -eo pid=,ppid= 2>/dev/null || true\n";
 
 const PPID_MARK: &str = "--TW-PPID--";
 
-// POSIX/BusyBox fallback for hosts without bash or GNU ps (OpenWrt / Dropbear).
-// Delivered via base64 | sh so Dropbear/`ash -c` never mangled heredoc/newlines.
-// Emits TSV records; JSON assembly happens in Rust.
-// cpu_percent is 0 (no cheap per-process CPU sampling without bash+GNU ps).
-const LIST_PROCESSES_BUSYBOX_B64: &str = concat!(
-    "cG9ydHNfdG1wPS90bXAvLnR3X3BvcnRzLiQkCm5ldHN0YXQgLXRsbnAgMj4vZGV2L251bGwgfCBh",
-    "d2sgJ3sKICBpZiAoJDAgIX4gL0xJU1RFTi8pIG5leHQ7CiAgbiA9IHNwbGl0KCQ0LCBhLCAiOiIp",
-    "OyBwb3J0ID0gYVtuXTsKICBpZiAocG9ydCAhfiAvXlswLTldKyQvKSBuZXh0OwogIG0gPSBzcGxp",
-    "dCgkTkYsIGIsICIvIik7CiAgaWYgKG0gPj0gMiAmJiBiWzFdIH4gL15bMC05XSskLykgcHJpbnQg",
-    "YlsxXSwgcG9ydDsKfScgPiAiJHBvcnRzX3RtcCIgMj4vZGV2L251bGwgfHwgOiA+ICIkcG9ydHNf",
-    "dG1wIgpwYWdlX3NpemU9JChnZXRjb25mIFBBR0VTSVpFIDI+L2Rldi9udWxsKQpjYXNlICIkcGFn",
-    "ZV9zaXplIiBpbiAnJ3wqWyEwLTldKikgcGFnZV9zaXplPTQwOTYgOzsgZXNhYwplY2hvIFRXUFJP",
-    "Q19CRUdJTgpmb3IgZCBpbiAvcHJvYy9bMC05XSo7IGRvCiAgcGlkPSR7ZCMvcHJvYy99CiAgWyAt",
-    "ciAiJGQvc3RhdG0iIF0gfHwgY29udGludWUKICBbIC1yICIkZC9zdGF0IiBdIHx8IGNvbnRpbnVl",
-    "CiAgY21kbGluZT0kKGNhdCAiJGQvY21kbGluZSIgMj4vZGV2L251bGwgfCB0ciAnXDAwMFwwMTFc",
-    "MDEyJyAnICAgJykKICBjb21tPSQoY2F0ICIkZC9jb21tIiAyPi9kZXYvbnVsbCB8IHRyICdcMDEx",
-    "XDAxMicgJyAgJykKICBbIC16ICIkY21kbGluZSIgXSAmJiBbIC16ICIkY29tbSIgXSAmJiBjb250",
-    "aW51ZQogICMgU2tpcCBrZXJuZWwgdGhyZWFkczogZW1wdHkgY21kbGluZSBhbmQgYnJhY2tldGVk",
-    "IGNvbW0gZnJvbSBzdGF0LgogIGlmIFsgLXogIiRjbWRsaW5lIiBdOyB0aGVuCiAgICBjYXNlICIk",
-    "Y29tbSIgaW4KICAgICAga3dvcmtlcip8a3NvZnRpcnFkKnxtaWdyYXRpb24qfHJjdV8qfGtzd2Fw",
-    "ZCp8a3RocmVhZGQpIGNvbnRpbnVlIDs7CiAgICBlc2FjCiAgZmkKICByc3NfcGFnZXM9JChhd2sg",
-    "J3twcmludCAkMn0nICIkZC9zdGF0bSIgMj4vZGV2L251bGwpCiAgY2FzZSAiJHJzc19wYWdlcyIg",
-    "aW4gJyd8KlshMC05XSopIGNvbnRpbnVlIDs7IGVzYWMKICBpZiBbIC1uICIkY29tbSIgXTsgdGhl",
-    "bgogICAgbmFtZT0kY29tbQogIGVsc2UKICAgIHN0YXRfbGluZT0kKGNhdCAiJGQvc3RhdCIgMj4v",
-    "ZGV2L251bGwpCiAgICBuYW1lPSR7c3RhdF9saW5lIyoofQogICAgbmFtZT0ke25hbWUlJSkqfQog",
-    "IGZpCiAgbmFtZT0kKHByaW50ZiAnJXMnICIkbmFtZSIgfCB0ciAnXDAxMVwwMTInICcgICcpCiAg",
-    "WyAteiAiJG5hbWUiIF0gJiYgY29udGludWUKICBbIC16ICIkY21kbGluZSIgXSAmJiBjbWRsaW5l",
-    "PSRuYW1lCiAgbWVtPSQoKHJzc19wYWdlcyAqIHBhZ2Vfc2l6ZSkpCiAgcG9ydHM9JChhd2sgLXYg",
-    "cD0iJHBpZCIgJyQxPT1wIHtwcmludCAkMn0nICIkcG9ydHNfdG1wIiAyPi9kZXYvbnVsbCB8IHNv",
-    "cnQgLXVuIDI+L2Rldi9udWxsIHwgdHIgJ1wwMTInICcsJykKICBwb3J0cz0ke3BvcnRzJSx9CiAg",
-    "cHJpbnRmICdUV1BST0NcdCVzXHQlc1x0JXNcdCVzXHQlc1xuJyAiJHBpZCIgIiRtZW0iICIkcG9y",
-    "dHMiICIkbmFtZSIgIiRjbWRsaW5lIgpkb25lCnJtIC1mICIkcG9ydHNfdG1wIiAyPi9kZXYvbnVs",
-    "bAplY2hvIFRXUFJPQ19FTkQK",
-);
-
+/// BusyBox fallback: `top -b -n 1` has real %CPU/VSZ; `ps -o pid,rss` adds RSS.
+/// No base64 wrapper, no per-PID /proc walk.
 fn busybox_list_command() -> String {
-    // Prefer BusyBox `base64 -d`; fall back to GNU `--decode` / openssl.
     format!(
-        "echo {b64} | (base64 -d 2>/dev/null || base64 --decode 2>/dev/null || openssl base64 -d -A 2>/dev/null) | sh",
-        b64 = LIST_PROCESSES_BUSYBOX_B64
+        "top -b -n 1 2>/dev/null | head -n 400\nprintf '\\n{RSS_MARK}\\n'\nps -o pid,rss 2>/dev/null | head -n 400"
     )
 }
 
+/// Last resort when `top` is missing: plain `ps` (names only, no CPU).
+const BUSYBOX_PS_PLAIN_COMMAND: &str = "ps w 2>/dev/null || ps 2>/dev/null || true";
+
+fn parse_size_kb(token: &str) -> Option<u64> {
+    let token = token.trim();
+    if token.is_empty() {
+        return None;
+    }
+    let (digits, mult_kb): (&str, u64) = match token.chars().last()? {
+        'm' | 'M' => (&token[..token.len() - 1], 1024),
+        'g' | 'G' => (&token[..token.len() - 1], 1024 * 1024),
+        'k' | 'K' => (&token[..token.len() - 1], 1),
+        _ => (token, 1),
+    };
+    digits.parse::<f64>().ok().map(|n| (n * mult_kb as f64) as u64)
+}
+
+/// Parse BusyBox `top -b -n 1` (+ optional RSS table). Columns are found from the header.
+fn parse_busybox_top(stdout: &str) -> Option<ProcessListResult> {
+    let (top_section, rss_section) = stdout.split_once(RSS_MARK).unwrap_or((stdout, ""));
+
+    // BusyBox prints RSS human-readable (`6308`, `53m`, `1g`); the header row fails the pid parse.
+    let mut rss_kb: HashMap<u32, u64> = HashMap::new();
+    for line in rss_section.lines() {
+        let mut parts = line.split_whitespace();
+        if let (Some(pid), Some(rss)) = (
+            parts.next().and_then(|s| s.parse::<u32>().ok()),
+            parts.next().and_then(parse_size_kb),
+        ) {
+            rss_kb.insert(pid, rss);
+        }
+    }
+
+    let mut lines = top_section.lines();
+    let header = lines.find(|line| {
+        let upper = line.to_ascii_uppercase();
+        upper.contains("PID") && upper.contains("%CPU") && upper.contains("COMMAND")
+    })?;
+    let cols: Vec<&str> = header.split_whitespace().collect();
+    let idx = |name: &str| cols.iter().position(|c| c.eq_ignore_ascii_case(name));
+    let (pid_i, cpu_i, cmd_i) = (idx("PID")?, idx("%CPU")?, idx("COMMAND")?);
+    let vsz_i = idx("VSZ");
+
+    let mut processes = Vec::new();
+    for line in lines {
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        if tokens.len() <= cmd_i {
+            continue;
+        }
+        let Some(pid) = tokens[pid_i].parse::<u32>().ok() else {
+            continue;
+        };
+        let cpu_percent = tokens[cpu_i].parse::<f32>().unwrap_or(0.0);
+        let command = tokens[cmd_i..].join(" ");
+        let name = display_process_name(tokens[cmd_i]);
+        if skip_process_name(&name) {
+            continue;
+        }
+        let memory_kb = rss_kb
+            .get(&pid)
+            .copied()
+            .filter(|kb| *kb > 0)
+            .or_else(|| vsz_i.and_then(|i| tokens.get(i)).and_then(|t| parse_size_kb(t)))
+            .unwrap_or(0);
+        processes.push(ProcessEntry {
+            pid,
+            name,
+            command: Some(command),
+            cpu_percent,
+            memory_bytes: memory_kb.saturating_mul(1024),
+            ports: Vec::new(),
+        });
+    }
+    if processes.is_empty() {
+        return None;
+    }
+    Some(normalize_processes(processes))
+}
+
 fn parse_busybox_process_list(stdout: &str) -> AppResult<ProcessListResult> {
-    if !stdout.contains("TWPROC_BEGIN") {
+    let mut processes = Vec::new();
+    for line in stdout.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let upper = line.to_ascii_uppercase();
+        if upper.contains("PID") && (upper.contains("USER") || upper.contains("COMMAND")) {
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        let Some(pid) = parts.next().and_then(|s| s.parse::<u32>().ok()) else {
+            continue;
+        };
+        let mut tokens: Vec<&str> = parts.collect();
+        if tokens.is_empty() {
+            continue;
+        }
+        // BusyBox `ps w`: PID USER VSZ STAT COMMAND…
+        if tokens.len() >= 2 && tokens[0].chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            // likely USER
+            tokens.remove(0);
+        }
+        let mut memory_bytes = 0_u64;
+        if let Some(first) = tokens.first() {
+            if first.chars().all(|c| c.is_ascii_digit()) {
+                memory_bytes = first.parse::<u64>().unwrap_or(0).saturating_mul(1024);
+                tokens.remove(0);
+                if let Some(stat) = tokens.first() {
+                    if stat.len() <= 5 && stat.chars().all(|c| c.is_ascii_alphabetic()) {
+                        tokens.remove(0);
+                    }
+                }
+            }
+        }
+        if tokens.is_empty() {
+            continue;
+        }
+        let command = tokens.join(" ");
+        let name = display_process_name(tokens[0]);
+        if skip_process_name(&name) {
+            continue;
+        }
+        processes.push(ProcessEntry {
+            pid,
+            name,
+            command: Some(command),
+            cpu_percent: 0.0,
+            memory_bytes,
+            ports: Vec::new(),
+        });
+    }
+    if processes.is_empty() && !stdout.trim().is_empty() {
         return Err(AppError::msg(format!(
             "busybox 进程采集无有效输出: {}",
             stdout.trim().chars().take(200).collect::<String>()
         )));
-    }
-    let mut processes = Vec::new();
-    for line in stdout.lines() {
-        let Some(rest) = line.strip_prefix("TWPROC\t") else {
-            continue;
-        };
-        let mut fields = rest.splitn(5, '\t');
-        let (Some(pid), Some(mem), Some(ports), Some(name), Some(cmdline)) = (
-            fields.next(),
-            fields.next(),
-            fields.next(),
-            fields.next(),
-            fields.next(),
-        ) else {
-            continue;
-        };
-        let Ok(pid) = pid.trim().parse::<u32>() else {
-            continue;
-        };
-        let memory_bytes = mem.trim().parse::<u64>().unwrap_or(0);
-        let ports: Vec<u16> = ports
-            .split(',')
-            .filter_map(|p| p.trim().parse::<u16>().ok())
-            .collect();
-        processes.push(ProcessEntry {
-            pid,
-            name: name.trim().to_string(),
-            command: Some(cmdline.trim().to_string()),
-            cpu_percent: 0.0,
-            memory_bytes,
-            ports,
-        });
     }
     Ok(normalize_processes(processes))
 }
@@ -104,6 +217,20 @@ fn parse_busybox_process_list(stdout: &str) -> AppResult<ProcessListResult> {
 fn skip_process_name(name: &str) -> bool {
     let name = name.trim();
     name.is_empty() || name == "?" || name.starts_with('[') || name.starts_with("kworker")
+}
+
+/// BusyBox/top shows `{comm}` when the process renamed itself; keep the name, drop the braces.
+fn display_process_name(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let without_braces = trimmed
+        .strip_prefix('{')
+        .and_then(|s| s.strip_suffix('}'))
+        .unwrap_or(trimmed);
+    without_braces
+        .rsplit('/')
+        .next()
+        .unwrap_or(without_braces)
+        .to_string()
 }
 
 fn parse_ps_basic(stdout: &str) -> ProcessListResult {
@@ -126,7 +253,8 @@ fn parse_ps_basic(stdout: &str) -> ProcessListResult {
         let Some(rss_kb) = parts.next().and_then(|s| s.parse::<u64>().ok()) else {
             continue;
         };
-        let name = parts.collect::<Vec<_>>().join(" ");
+        let raw_name = parts.collect::<Vec<_>>().join(" ");
+        let name = display_process_name(&raw_name);
         if skip_process_name(&name) {
             continue;
         }
@@ -319,19 +447,22 @@ fn map_ssh_exec_error(err: AppError) -> AppError {
 async fn list_processes_ps(
     handle: &Arc<Mutex<client::Handle<ClientHandler>>>,
 ) -> AppResult<ProcessListResult> {
-    match exec_command(handle, PS_LIST_COMMAND).await {
+    match exec_collect(handle, &ps_list_command()).await {
         Ok(stdout) => {
             let result = parse_ps_basic(&stdout);
-            if result.processes.is_empty() {
-                match list_processes_busybox(handle).await {
-                    Ok(fallback) if !fallback.processes.is_empty() => return Ok(fallback),
-                    Ok(_) => {}
-                    Err(fallback_err) => return Err(fallback_err),
-                }
+            if !result.processes.is_empty() {
+                return Ok(result);
             }
-            Ok(result)
+            if let Some(top) = parse_busybox_top(&stdout) {
+                return Ok(top);
+            }
+            match list_processes_plain_ps(handle).await {
+                Ok(fallback) if !fallback.processes.is_empty() => Ok(fallback),
+                Ok(_) => Ok(result),
+                Err(fallback_err) => Err(fallback_err),
+            }
         }
-        Err(err) => match list_processes_busybox(handle).await {
+        Err(err) => match list_processes_plain_ps(handle).await {
             Ok(result) => Ok(result),
             Err(fallback_err) => Err(AppError::msg(format!(
                 "{}; busybox fallback: {fallback_err}",
@@ -348,14 +479,14 @@ pub async fn list_processes(
     match mode {
         ProcessListMode::Basic => list_processes_ps(&handle).await,
         ProcessListMode::Ports => {
-            let stdout = exec_command(&handle, PORTS_LIST_COMMAND)
+            let stdout = exec_collect(&handle, PORTS_LIST_COMMAND)
                 .await
                 .map_err(map_ssh_exec_error)?;
             Ok(parse_ports_output(&stdout))
         }
         ProcessListMode::Full => {
             let base = list_processes_ps(&handle).await?;
-            match exec_command(&handle, PORTS_LIST_COMMAND).await {
+            match exec_collect(&handle, PORTS_LIST_COMMAND).await {
                 Ok(stdout) => Ok(merge_ports(base, &parse_ports_output(&stdout))),
                 Err(_) => Ok(base),
             }
@@ -363,10 +494,10 @@ pub async fn list_processes(
     }
 }
 
-async fn list_processes_busybox(
+async fn list_processes_plain_ps(
     handle: &Arc<Mutex<client::Handle<ClientHandler>>>,
 ) -> AppResult<ProcessListResult> {
-    let stdout = exec_command(handle, &busybox_list_command())
+    let stdout = exec_collect(handle, BUSYBOX_PS_PLAIN_COMMAND)
         .await
         .map_err(map_ssh_exec_error)?;
     parse_busybox_process_list(&stdout)
@@ -399,6 +530,99 @@ pub async fn kill_process(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn busybox_fallback_is_a_single_ps_without_base64_or_per_pid_fork() {
+        let cmd = busybox_list_command();
+        assert!(
+            cmd.contains("ps"),
+            "busybox fallback should use ps: {cmd}"
+        );
+        assert!(
+            !cmd.contains("base64"),
+            "must not wrap the script in base64|sh: {cmd}"
+        );
+        assert!(
+            !cmd.contains("/proc/[0-9]") && !cmd.contains("for d in /proc"),
+            "must not walk /proc per pid: {cmd}"
+        );
+        assert!(
+            !cmd.contains(".tw_ports."),
+            "must not leave /tmp/.tw_ports temp files: {cmd}"
+        );
+    }
+
+    #[test]
+    fn busybox_list_command_asks_top_for_cpu_and_ps_for_rss() {
+        let cmd = busybox_list_command();
+        assert!(cmd.contains("top -b -n 1"), "need real %CPU: {cmd}");
+        assert!(cmd.contains("ps -o pid,rss"), "need RSS: {cmd}");
+        assert!(cmd.contains("--TW-RSS--"), "sections must be separable: {cmd}");
+    }
+
+    #[test]
+    fn busybox_top_rows_carry_cpu_and_rss() {
+        let stdout = "\
+Mem: 322296K used, 1720044K free, 756K shrd, 2864K buff, 39396K cached\n\
+CPU: 48.8% usr 13.9% sys  0.0% nic 37.2% idle  0.0% io  0.0% irq  0.0% sirq\n\
+Load average: 13.50 13.53 13.67 3/170 962\n\
+  PID  PPID USER     STAT   VSZ %VSZ CPU %CPU COMMAND\n\
+  685     1 root     R     273m 13.6   2 43.2 /userdata/apps/purevision --profile production\n\
+  537     1 root     S<   1410m 70.5   2 12.9 rkipc\n\
+  499     2 root     SW       0  0.0   1  2.1 [mpp_worker_0]\n\
+  751   472 root     S     4388  0.2   3  0.0 {ffs.adb-daemon} /bin/bash /usr/bin/usb-gadget start\n\
+  472   460 root     S     4388  0.2   0  0.0 {usb-service} /bin/bash /usr/bin/usb-gadget start\n\
+  402     1 chrony   S    76788  3.7   0  0.0 /usr/sbin/chronyd\n\
+--TW-RSS--\n\
+PID   RSS\n\
+  685  53m\n\
+  537 900000\n\
+  402 3000\n";
+        let parsed = parse_busybox_top(stdout).expect("top table");
+        let by_pid = |pid: u32| parsed.processes.iter().find(|p| p.pid == pid).unwrap();
+        let purevision = by_pid(685);
+        assert!((purevision.cpu_percent - 43.2).abs() < 0.01);
+        assert_eq!(purevision.name, "purevision");
+        assert_eq!(
+            purevision.memory_bytes,
+            53 * 1024 * 1024,
+            "BusyBox prints RSS as 53m; it must win over VSZ 273m"
+        );
+        assert!((by_pid(537).cpu_percent - 12.9).abs() < 0.01);
+        assert!(!parsed.processes.iter().any(|p| p.pid == 499), "kernel thread skipped");
+        assert_eq!(parsed.processes[0].pid, 685, "sorted by CPU");
+        assert_eq!(by_pid(751).name, "ffs.adb-daemon");
+        assert_eq!(by_pid(472).name, "usb-service");
+        assert!(!by_pid(751).name.contains('{') && !by_pid(751).name.contains('}'));
+    }
+
+    #[test]
+    fn busybox_top_without_rss_falls_back_to_vsz() {
+        let stdout = "\
+  PID  PPID USER     STAT   VSZ %VSZ CPU %CPU COMMAND\n\
+  537     1 root     S<   1410m 70.5   2 12.9 rkipc\n\
+  402     1 chrony   S    76788  3.7   0  0.0 /usr/sbin/chronyd\n";
+        let parsed = parse_busybox_top(stdout).expect("top table");
+        let rkipc = parsed.processes.iter().find(|p| p.pid == 537).unwrap();
+        assert_eq!(rkipc.memory_bytes, 1410 * 1024 * 1024);
+        let chronyd = parsed.processes.iter().find(|p| p.pid == 402).unwrap();
+        assert_eq!(chronyd.memory_bytes, 76_788 * 1024);
+    }
+
+    #[test]
+    fn busybox_ps_w_rows_are_parsed() {
+        let parsed = parse_busybox_process_list(
+            "  PID USER       VSZ STAT COMMAND\n\
+             1 root      2048 S    /sbin/init\n\
+             40 root      4096 S    dropbear\n\
+             50 root       512 R    [kworker/0:1]\n",
+        )
+        .expect("parse");
+        let names: Vec<_> = parsed.processes.iter().map(|p| p.name.as_str()).collect();
+        assert!(names.contains(&"init"));
+        assert!(names.contains(&"dropbear"));
+        assert!(!names.iter().any(|n| n.starts_with('[')));
+    }
 
     #[test]
     fn ps_rows_skip_kernel_names_and_scale_rss() {

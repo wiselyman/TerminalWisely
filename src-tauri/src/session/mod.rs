@@ -10,6 +10,7 @@ use crate::fs_archive;
 use crate::preview_sudo;
 use crate::shell::shell_quote_remote_path;
 use crate::ssh::client::{emit_transfer_complete, emit_transfer_progress, SshSession};
+use crate::ssh::port_forward::{PortClaim, PortForwardListener, PortForwardRegistry};
 use crate::ssh::{probe, sftp};
 use crate::transfer::TransferRegistry;
 use crate::types::{
@@ -62,6 +63,9 @@ pub struct SessionManager {
     sessions: Arc<Mutex<HashMap<String, SessionHandle>>>,
     transfers: TransferRegistry,
     ai_ssh_leases: Arc<Mutex<HashSet<String>>>,
+    port_forwards: PortForwardRegistry,
+    /// Last `/proc/stat` jiffies per session for CPU% deltas (no remote sleep).
+    host_cpu_samples: Arc<Mutex<HashMap<String, crate::host_stats::CpuJiffies>>>,
 }
 
 impl SessionManager {
@@ -70,6 +74,8 @@ impl SessionManager {
             sessions: Arc::new(Mutex::new(HashMap::new())),
             transfers: TransferRegistry::new(),
             ai_ssh_leases: Arc::new(Mutex::new(HashSet::new())),
+            port_forwards: PortForwardRegistry::new(),
+            host_cpu_samples: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -162,11 +168,91 @@ impl SessionManager {
 
     pub async fn close(&self, session_id: &str) -> AppResult<()> {
         self.set_ai_ssh_lease(session_id, false).await;
+        self.port_forwards.stop_session(session_id).await;
+        self.host_cpu_samples.lock().await.remove(session_id);
         let mut sessions = self.sessions.lock().await;
         if let Some(mut session) = sessions.remove(session_id) {
             session.close()?;
         }
         Ok(())
+    }
+
+    pub async fn list_port_forwards(&self) -> Vec<PortForwardListener> {
+        self.port_forwards.list().await
+    }
+
+    pub async fn start_port_forward(
+        &self,
+        session_id: &str,
+        server_label: &str,
+        remote_host: &str,
+        remote_port: u16,
+        local_port: u16,
+        kind: crate::ssh::port_forward::ForwardKind,
+    ) -> AppResult<PortForwardListener> {
+        let remote_host = remote_host.trim();
+        let ports_ok = match kind {
+            crate::ssh::port_forward::ForwardKind::Dynamic => (1..=65535).contains(&local_port),
+            crate::ssh::port_forward::ForwardKind::Remote => {
+                (1..=65535).contains(&remote_port) && (1..=65535).contains(&local_port)
+            }
+            crate::ssh::port_forward::ForwardKind::Local => {
+                !remote_host.is_empty()
+                    && (1..=65535).contains(&remote_port)
+                    && (1..=65535).contains(&local_port)
+            }
+        };
+        if !ports_ok {
+            return Err(crate::ssh::port_forward::PortForwardError::Range.into());
+        }
+        let handle = self.ssh_handle(session_id).await?;
+        let routes = if kind == crate::ssh::port_forward::ForwardKind::Remote {
+            Some(self.ssh_remote_routes(session_id).await?)
+        } else {
+            None
+        };
+        let label = {
+            let trimmed = server_label.trim();
+            if trimmed.is_empty() {
+                session_id.to_string()
+            } else {
+                trimmed.to_string()
+            }
+        };
+        let host = if kind == crate::ssh::port_forward::ForwardKind::Local && !remote_host.is_empty()
+        {
+            remote_host.to_string()
+        } else {
+            "127.0.0.1".to_string()
+        };
+        self.port_forwards
+            .start(
+                handle,
+                local_port,
+                PortClaim {
+                    session_id: session_id.to_string(),
+                    server_label: label,
+                    remote_host: host,
+                    remote_port,
+                    kind,
+                },
+                routes,
+            )
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn stop_port_forward(
+        &self,
+        session_id: &str,
+        kind: crate::ssh::port_forward::ForwardKind,
+        local_port: u16,
+        remote_port: u16,
+    ) -> AppResult<()> {
+        self.port_forwards
+            .stop(session_id, kind, local_port, remote_port)
+            .await
+            .map_err(Into::into)
     }
 
     pub async fn ssh_handle(
@@ -180,6 +266,19 @@ impl SessionManager {
             .ok_or_else(|| AppError::msg("Session not found"))?;
         match session {
             SessionHandle::Ssh(ssh) => Ok(ssh.handle()),
+        }
+    }
+
+    pub async fn ssh_remote_routes(
+        &self,
+        session_id: &str,
+    ) -> AppResult<crate::ssh::client::RemoteForwardRoutes> {
+        let sessions = self.sessions.lock().await;
+        let session = sessions
+            .get(session_id)
+            .ok_or_else(|| AppError::msg("Session not found"))?;
+        match session {
+            SessionHandle::Ssh(ssh) => Ok(ssh.remote_routes()),
         }
     }
 
@@ -570,7 +669,18 @@ impl SessionManager {
                 SessionHandle::Ssh(s) => s.handle(),
             }
         };
-        crate::host_stats::collect_remote(handle).await
+        let mut snapshot = crate::host_stats::collect_remote(handle).await?;
+        if let (Some(idle), Some(total)) = (snapshot.cpu_idle_jiffies, snapshot.cpu_total_jiffies) {
+            let next = crate::host_stats::CpuJiffies { idle, total };
+            let mut samples = self.host_cpu_samples.lock().await;
+            if let Some(prev) = samples.get(session_id).copied() {
+                if let Some(pct) = crate::host_stats::cpu_usage_from_jiffies(prev, next) {
+                    snapshot.cpu_usage_percent = pct;
+                }
+            }
+            samples.insert(session_id.to_string(), next);
+        }
+        Ok(snapshot)
     }
 
     pub async fn transfer_remote_file(
@@ -1649,5 +1759,59 @@ mod saved_password_tests {
         assert!(!raw.contains(" pw "));
         assert!(raw.contains("ssh-h1"));
         assert_eq!(secrets.get("ssh-h1").unwrap().as_deref(), Some(" pw "));
+    }
+}
+
+#[cfg(test)]
+mod port_forward_tests {
+    use super::SessionManager;
+    use crate::ssh::port_forward::PortClaim;
+
+    fn claim(session: &str, label: &str, remote_port: u16) -> PortClaim {
+        PortClaim {
+            session_id: session.into(),
+            server_label: label.into(),
+            remote_host: "127.0.0.1".into(),
+            remote_port,
+            kind: crate::ssh::port_forward::ForwardKind::Local,
+        }
+    }
+
+    #[tokio::test]
+    async fn close_releases_only_that_sessions_local_ports() {
+        let manager = SessionManager::new();
+        manager
+            .port_forwards
+            .claim_for_test(3306, claim("sess-a", "db-a", 3306))
+            .await
+            .unwrap();
+        manager
+            .port_forwards
+            .claim_for_test(5432, claim("sess-b", "db-b", 5432))
+            .await
+            .unwrap();
+        manager.close("sess-a").await.unwrap();
+        let left = manager.list_port_forwards().await;
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].local_port, 5432);
+        assert_eq!(left[0].server_label, "db-b");
+    }
+
+    #[tokio::test]
+    async fn start_without_a_session_does_not_claim_the_port() {
+        let manager = SessionManager::new();
+        let err = manager
+            .start_port_forward(
+                "missing",
+                "db-prod",
+                "127.0.0.1",
+                3306,
+                3306,
+                crate::ssh::port_forward::ForwardKind::Local,
+            )
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("Session not found"));
+        assert!(manager.list_port_forwards().await.is_empty());
     }
 }

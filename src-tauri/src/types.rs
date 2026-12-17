@@ -558,6 +558,12 @@ pub struct HostStatsSnapshot {
     pub timezone: Option<String>,
     pub cpu_usage_percent: f32,
     pub cpu_core_count: u32,
+    /// Aggregate idle jiffies from `/proc/stat` (idle + iowait). Used for session-side deltas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_idle_jiffies: Option<u64>,
+    /// Aggregate total jiffies from `/proc/stat`. Used for session-side deltas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_total_jiffies: Option<u64>,
     pub memory_total_bytes: u64,
     pub memory_used_bytes: u64,
     pub swap_total_bytes: u64,

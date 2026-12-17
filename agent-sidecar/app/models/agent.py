@@ -172,6 +172,8 @@ class RuntimeConfigRequest(BaseModel):
     ollama_base_url: str = ""
     api_key: str | None = None
     security_mode: str = "safe"
+    #: Optional per-agent install dirs (cursor/codex/claude). ``None`` = leave as is.
+    agent_bin_dirs: dict[str, str] | None = None
 
 
 class RuntimeConfigResponse(BaseModel):

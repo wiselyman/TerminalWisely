@@ -37,4 +37,45 @@ describe("taskManagerStore desktop target routing", () => {
     }));
     expect(invoke).not.toHaveBeenCalledWith("list_local_processes");
   });
+
+  it("skips overlapping basic refresh while one is already in flight", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    invoke.mockImplementation(async (command: string) => {
+      if (command === "list_processes") {
+        await gate;
+        return {
+          processes: [
+            {
+              pid: 9,
+              name: "ssh-worker",
+              command: "worker",
+              cpu_percent: 1,
+              memory_bytes: 1024,
+              ports: [],
+            },
+          ],
+        };
+      }
+      return { processes: [] };
+    });
+
+    const { useTaskManagerStore } = await import("./taskManagerStore");
+    useTaskManagerStore.setState({ loading: false, syncing: false, processes: [] });
+
+    const first = useTaskManagerStore
+      .getState()
+      .fetchProcesses({ kind: "ssh", sessionId: "host-session-9" }, { refresh: "basic" });
+    const second = useTaskManagerStore
+      .getState()
+      .fetchProcesses({ kind: "ssh", sessionId: "host-session-9" }, { refresh: "basic" });
+    await second;
+    expect(invoke).toHaveBeenCalledTimes(1);
+
+    release();
+    await first;
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
 });

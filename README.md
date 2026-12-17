@@ -6,7 +6,7 @@
 
 **English** | [中文](./README.zh-CN.md)
 
-**Current version: 0.1.6** · **Latest release: [Download the latest version](https://github.com/wiselyman/TerminalWisely/releases/latest)**
+**Current version: 0.1.7** · **Latest release: [Download the latest version](https://github.com/wiselyman/TerminalWisely/releases/latest)**
 
 **AI ops, a desktop-style remote Linux, and one Workbench for files.** Connect SSH hosts, work on the host as if it had a desktop, talk to AI on the same session, and open remote files for edit or preview without leaving the app.
 
@@ -60,7 +60,7 @@ Ask in plain language. The agent uses the **same** local or SSH session as your 
 
 Click a saved host. The workspace becomes that machine’s desktop. Sidebar and status bar stay; Dock apps open as floating windows with rounded corners. Leave and come back — windows stay where you left them.
 
-**SSH Dock:** Files, Processes, Browser (host network, including `127.0.0.1`), Terminal, AI Linux, Workbench.
+**SSH Dock:** Files, Processes, Browser (host network, including `127.0.0.1`), Terminal, AI Linux, Port Forward (local, remote, dynamic SOCKS), Workbench.
 
 **Home:** host directory launcher; Local Desktop is the first pinned tab with Terminal, AI Local, and Workbench (native Files / browser / process tools are not duplicated).
 
@@ -99,7 +99,7 @@ Local files use the Home filesystem; remote files use the SSH session you alread
 
 1. Add an SSH host and connect, or open Local Desktop from Home.
 2. Optional: open AI → Built-in model, or Cursor / Codex / Claude Code.
-3. For Built-in: Settings → add a model profile (Base URL + model id).
+3. For Built-in: Home → Settings (gear) → Models → add a model profile (Base URL + model id). The Agents tab detects Cursor / Codex / Claude CLIs and lets you pick an install folder for each.
 4. Approve or reject any command marked as a system change.
 
 ---

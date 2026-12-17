@@ -236,9 +236,65 @@ def _candidate_names(name: str) -> list[str]:
     return names
 
 
-def _which_all(name: str) -> list[str]:
+_KINDS: tuple[str, ...] = ("cursor", "codex", "claude")
+# None = not loaded yet (lazy-read from TW_AI_AGENT_BIN_DIRS on first use).
+_BIN_DIR_OVERRIDES: dict[str, str] | None = None
+
+
+def _clean_bin_dirs(mapping: Any) -> dict[str, str]:
+    out: dict[str, str] = {}
+    if not isinstance(mapping, dict):
+        return out
+    for kind in _KINDS:
+        raw = mapping.get(kind)
+        if isinstance(raw, str) and raw.strip():
+            out[kind] = raw.strip()
+    return out
+
+
+def set_bin_dir_overrides(mapping: dict[str, Any] | None) -> None:
+    """Replace the per-agent install directories chosen in Settings."""
+    global _BIN_DIR_OVERRIDES
+    _BIN_DIR_OVERRIDES = _clean_bin_dirs(mapping or {})
+
+
+def bin_dir_overrides() -> dict[str, str]:
+    global _BIN_DIR_OVERRIDES
+    if _BIN_DIR_OVERRIDES is None:
+        try:
+            loaded = json.loads(os.environ.get("TW_AI_AGENT_BIN_DIRS") or "{}")
+        except ValueError:
+            loaded = {}
+        _BIN_DIR_OVERRIDES = _clean_bin_dirs(loaded)
+    return dict(_BIN_DIR_OVERRIDES)
+
+
+def _override_dirs(kind: str, bin_dir: str | None = None) -> list[Path]:
+    """User-chosen install dir (and its ``bin``) searched before PATH.
+
+    ``bin_dir`` (explicit, e.g. a probe preview) wins over the saved setting; an
+    empty string means "no override".
+    """
+    raw = bin_dir if bin_dir is not None else bin_dir_overrides().get(kind, "")
+    text = (raw or "").strip()
+    if not text or not _path_entry_searchable(text):
+        return []
+    base = Path(os.path.expanduser(text))
+    return [base, base / "bin"]
+
+
+def _which_all(name: str, prefer_dirs: list[Path] | tuple[Path, ...] = ()) -> list[str]:
     found: list[str] = []
     seen: set[str] = set()
+    for directory in prefer_dirs:
+        for n in _candidate_names(name):
+            candidate = directory / n
+            if not _is_executable(candidate):
+                continue
+            path = str(candidate)
+            if path not in seen:
+                seen.add(path)
+                found.append(path)
     search = _sanitized_search_path()
     first = shutil.which(name, path=search) if search else None
     if first:
@@ -257,8 +313,8 @@ def _which_all(name: str) -> list[str]:
     return found
 
 
-def _which(name: str) -> str | None:
-    matches = _which_all(name)
+def _which(name: str, prefer_dirs: list[Path] | tuple[Path, ...] = ()) -> str | None:
+    matches = _which_all(name, prefer_dirs)
     return matches[0] if matches else None
 
 
@@ -299,10 +355,11 @@ def _is_cursor_editor_shim(path: str) -> bool:
     return "ELECTRON_RUN_AS_NODE" in text or "out/cli.js" in text
 
 
-def resolve_cursor_cli() -> ResolvedCli | None:
-    for agent in _which_all("cursor-agent"):
+def resolve_cursor_cli(bin_dir: str | None = None) -> ResolvedCli | None:
+    prefer = _override_dirs("cursor", bin_dir)
+    for agent in _which_all("cursor-agent", prefer):
         return ResolvedCli(kind="cursor", binary=agent, argv_prefix=[agent])
-    for named in _which_all("agent"):
+    for named in _which_all("agent", prefer):
         if _is_cursor_agent_binary(named):
             return ResolvedCli(kind="cursor", binary=named, argv_prefix=[named])
     versioned = _cursor_versioned_agent()
@@ -377,8 +434,8 @@ def _codex_fallback_binaries() -> list[Path]:
     return out
 
 
-def resolve_codex_cli() -> ResolvedCli | None:
-    codex = _which("codex")
+def resolve_codex_cli(bin_dir: str | None = None) -> ResolvedCli | None:
+    codex = _which("codex", _override_dirs("codex", bin_dir))
     if codex:
         return ResolvedCli(kind="codex", binary=codex, argv_prefix=[codex])
     for candidate in _codex_fallback_binaries():
@@ -388,20 +445,22 @@ def resolve_codex_cli() -> ResolvedCli | None:
     return None
 
 
-def resolve_claude_cli() -> ResolvedCli | None:
-    claude = _which("claude")
+def resolve_claude_cli(bin_dir: str | None = None) -> ResolvedCli | None:
+    claude = _which("claude", _override_dirs("claude", bin_dir))
     if claude:
         return ResolvedCli(kind="claude", binary=claude, argv_prefix=[claude])
     return None
 
 
-def resolve_local_cli(kind: LocalCliKind) -> ResolvedCli | None:
+def resolve_local_cli(
+    kind: LocalCliKind, bin_dir: str | None = None
+) -> ResolvedCli | None:
     if kind == "cursor":
-        return resolve_cursor_cli()
+        return resolve_cursor_cli(bin_dir)
     if kind == "codex":
-        return resolve_codex_cli()
+        return resolve_codex_cli(bin_dir)
     if kind == "claude":
-        return resolve_claude_cli()
+        return resolve_claude_cli(bin_dir)
     return None
 
 
@@ -536,7 +595,9 @@ def _inconclusive_probe(kind: LocalCliKind) -> dict[str, Any]:
     }
 
 
-def _probe_local_cli_body(kind: LocalCliKind) -> dict[str, Any]:
+def _probe_local_cli_body(
+    kind: LocalCliKind, bin_dir: str | None = None
+) -> dict[str, Any]:
     """
     Product probe:
     - installed = binary on PATH (or known desktop/standalone locations for Codex)
@@ -557,7 +618,7 @@ def _probe_local_cli_body(kind: LocalCliKind) -> dict[str, Any]:
             "login_hint": login_hint,
             "code": "fake",
         }
-    resolved = resolve_local_cli(kind)
+    resolved = resolve_local_cli(kind, bin_dir)
     if resolved is None:
         return {
             "installed": False,
@@ -607,14 +668,14 @@ def _probe_local_cli_body(kind: LocalCliKind) -> dict[str, Any]:
     }
 
 
-def probe_local_cli(kind: LocalCliKind) -> dict[str, Any]:
+def probe_local_cli(kind: LocalCliKind, bin_dir: str | None = None) -> dict[str, Any]:
     """Run the probe off a daemon thread so a stuck stat cannot pin the caller."""
     box: dict[str, Any] = {}
     error: list[BaseException] = []
 
     def _run() -> None:
         try:
-            box["value"] = _probe_local_cli_body(kind)
+            box["value"] = _probe_local_cli_body(kind, bin_dir)
         except BaseException as exc:  # noqa: BLE001 — re-raised on the caller thread
             error.append(exc)
 

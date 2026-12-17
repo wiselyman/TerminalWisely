@@ -1,3 +1,5 @@
+pub mod port_forward;
+
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 

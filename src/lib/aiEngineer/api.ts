@@ -34,6 +34,8 @@ export interface AiSettingsView {
   security_mode?: string;
   /** Composer agent: builtin | cursor | codex | claude — persisted with model pick. */
   agent_runtime?: string;
+  /** Optional install directory per local agent CLI (cursor | codex | claude). */
+  agent_bin_dirs?: Record<string, string>;
 }
 
 export interface AiSettingsUpdate {
@@ -41,6 +43,7 @@ export interface AiSettingsUpdate {
   profiles?: AiModelProfile[];
   security_mode?: string;
   agent_runtime?: string;
+  agent_bin_dirs?: Record<string, string>;
 }
 
 export interface RuntimeProbeResult {
@@ -118,6 +121,7 @@ export async function saveAiSettings(
       ...(update.agent_runtime != null
         ? { agent_runtime: normalizeAgentRuntime(update.agent_runtime) }
         : {}),
+      ...(update.agent_bin_dirs != null ? { agent_bin_dirs: update.agent_bin_dirs } : {}),
       profiles: update.profiles ?? e2eSettingsCache.profiles,
     };
     e2eSettingsCache = next;
@@ -129,8 +133,11 @@ export async function saveAiSettings(
 export async function probeRuntime(
   sidecar: SidecarInfo,
   kind: AgentRuntimeKind,
+  /** Install dir to try first. "" = ignore the saved one; omit = use the saved one. */
+  dir?: string,
 ): Promise<RuntimeProbeResult> {
   const q = new URLSearchParams({ kind });
+  if (dir !== undefined) q.set("dir", dir);
   const res = await sidecarFetch(sidecar, `/v1/runtime/probe?${q}`);
   if (!res.ok) throw new Error(`Runtime probe failed (${res.status})`);
   return res.json() as Promise<RuntimeProbeResult>;

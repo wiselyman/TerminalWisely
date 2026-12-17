@@ -23,6 +23,7 @@ import { FileWiselyWindow } from "./components/desktop/FileWiselyWindow";
 import { DesktopPanel } from "./components/desktop/DesktopPanel";
 import { DesktopTerminalWindow } from "./components/desktop/DesktopTerminalWindow";
 import { FileManagerPanel } from "./components/desktop/FileManagerPanel";
+import { PortForwardWindow } from "./components/desktop/PortForwardWindow";
 import { ProcessManagerPanel } from "./components/desktop/ProcessManagerPanel";
 import { TerminalView } from "./components/TerminalView";
 import { LOCAL_CHAT_SESSION } from "./lib/aiEngineer/localTarget";
@@ -57,10 +58,17 @@ import {
   closeDesktopRemembering,
   markHostAiShell,
 } from "./stores/hostWorkspaceMemory";
-import { useHostStatsStore } from "./stores/hostStatsStore";
+import {
+  nextHostStatsPollDelayMs,
+  resetHostStatsPollBackoff,
+  useHostStatsStore,
+} from "./stores/hostStatsStore";
 import { switchWorkspacePanel, switchToAiEngineerPanel } from "./stores/workspacePanelSwitch";
 import { useFindStore } from "./stores/findStore";
-import { useTaskManagerStore } from "./stores/taskManagerStore";
+import {
+  nextProcessPollDelayMs,
+  useTaskManagerStore,
+} from "./stores/taskManagerStore";
 import { useLocalFsStore } from "./stores/localFsStore";
 import { useBrowserStore } from "./stores/browserStore";
 import { useDesktopStore } from "./stores/desktopStore";
@@ -450,6 +458,7 @@ function App() {
   const fileWiselyOpen = useDesktopStore((s) => s.apps.filewisely.open);
   const desktopFilesMinimized = useDesktopStore((s) => s.apps.files.minimized);
   const desktopProcessesOpen = useDesktopStore((s) => s.apps.processes.open);
+  const desktopPortForwardOpen = useDesktopStore((s) => s.apps.portforward.open);
   const desktopProcessesMinimized = useDesktopStore(
     (s) => s.apps.processes.minimized,
   );
@@ -646,28 +655,52 @@ function App() {
       return;
     }
 
+    let cancelled = false;
+    let basicTimer: number | undefined;
+    let portsTimer: number | undefined;
+
     void fetchProcesses(activeTabId, {
       initial: true,
       kind: activeTab.kind,
     });
 
-    const basicTimer = window.setInterval(() => {
-      void fetchProcesses(activeTabId, {
-        kind: activeTab.kind,
-        refresh: "basic",
-      });
-    }, 2000);
+    const scheduleBasic = () => {
+      basicTimer = window.setTimeout(() => {
+        void (async () => {
+          try {
+            await fetchProcesses(activeTabId, {
+              kind: activeTab.kind,
+              refresh: "basic",
+            });
+          } finally {
+            if (!cancelled) scheduleBasic();
+          }
+        })();
+      }, nextProcessPollDelayMs());
+    };
 
-    const portsTimer = window.setInterval(() => {
-      void fetchProcesses(activeTabId, {
-        kind: activeTab.kind,
-        refresh: "ports",
-      });
-    }, 8000);
+    const schedulePorts = () => {
+      portsTimer = window.setTimeout(() => {
+        void (async () => {
+          try {
+            await fetchProcesses(activeTabId, {
+              kind: activeTab.kind,
+              refresh: "ports",
+            });
+          } finally {
+            if (!cancelled) schedulePorts();
+          }
+        })();
+      }, Math.max(8_000, nextProcessPollDelayMs()));
+    };
+
+    scheduleBasic();
+    schedulePorts();
 
     return () => {
-      window.clearInterval(basicTimer);
-      window.clearInterval(portsTimer);
+      cancelled = true;
+      if (basicTimer != null) window.clearTimeout(basicTimer);
+      if (portsTimer != null) window.clearTimeout(portsTimer);
     };
   }, [
     activeTab,
@@ -729,17 +762,36 @@ function App() {
 
   useEffect(() => {
     if (!activeTabId || activeTabDisconnected) {
+      resetHostStatsPollBackoff();
       resetHostStats();
       return;
     }
 
+    resetHostStatsPollBackoff();
     resetHostStats();
-    void fetchHostStats(activeTabId, { initial: true });
-    const timer = window.setInterval(() => {
-      void fetchHostStats(activeTabId);
-    }, 2000);
+    let cancelled = false;
+    let timer: number | undefined;
 
-    return () => window.clearInterval(timer);
+    void fetchHostStats(activeTabId, { initial: true });
+
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        void (async () => {
+          try {
+            await fetchHostStats(activeTabId);
+          } finally {
+            if (!cancelled) schedule();
+          }
+        })();
+      }, nextHostStatsPollDelayMs());
+    };
+    schedule();
+
+    return () => {
+      cancelled = true;
+      if (timer != null) window.clearTimeout(timer);
+      resetHostStatsPollBackoff();
+    };
   }, [
     activeTabDisconnected,
     activeTabId,
@@ -1215,6 +1267,7 @@ function App() {
                     onDeleteHost={(saved) => deleteSavedHostRef.current(saved)}
                     onAddHost={() => openNewRemoteRef.current()}
                     onAddGroup={() => addEntityGroup("hosts", hostEntityIds, t("entityGroupDefaultName"))}
+                    onOpenSettings={() => openAppSettings()}
                     onRenameGroup={(groupId, name) => renameEntityGroup("hosts", hostEntityIds, groupId, name)}
                     onDeleteGroup={(groupId) => deleteEntityGroup("hosts", hostEntityIds, groupId, undefined, t("entityUngrouped"))}
                     onItemDrop={(dragId, target) =>
@@ -1319,6 +1372,15 @@ function App() {
         <ProcessManagerPanel
           target={desktopTarget}
           sessionTitle={desktopTarget.kind === "ssh" ? activeSessionTitle ?? undefined : "This computer"}
+        />
+      ) : null}
+      {desktopMode && desktopTarget?.kind === "ssh" && desktopPortForwardOpen ? (
+        <PortForwardWindow
+          key={desktopTarget.sessionId}
+          sessionId={desktopTarget.sessionId}
+          serverId={activeTabServerId}
+          serverLabel={activeSessionTitle ?? ""}
+          connected={activeTabReady && !activeTabDisconnected}
         />
       ) : null}
       {desktopMode && desktopTarget && browserOpen ? (

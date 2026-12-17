@@ -1,6 +1,6 @@
 import { useRef, useState, type MouseEvent as ReactMouseEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, FolderPlus, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Check, FolderPlus, Pencil, Plus, Settings, Trash2, X } from "lucide-react";
 import { startEntityPointerReorder } from "../../lib/entityPointerReorder";
 import type { EntityDropTarget } from "../../lib/entityPointerReorder";
 import type { SavedConnection } from "../../types";
@@ -42,6 +42,7 @@ type Props = {
   onDeleteHost: (saved: SavedConnection) => void;
   onAddHost: () => void;
   onAddGroup: () => void;
+  onOpenSettings: () => void;
   onRenameGroup: (groupId: string, name: string) => void;
   onDeleteGroup: (groupId: string) => void;
 };
@@ -56,6 +57,7 @@ export function HomeHostDirectory({
   onDeleteHost,
   onAddHost,
   onAddGroup,
+  onOpenSettings,
   onRenameGroup,
   onDeleteGroup,
 }: Props) {
@@ -76,6 +78,16 @@ export function HomeHostDirectory({
         <button type="button" className="home-host-add-group" data-testid="home-add-group" onClick={onAddGroup}>
           <FolderPlus size={16} aria-hidden="true" />
           {t("entityAddGroup")}
+        </button>
+        <button
+          type="button"
+          className="home-host-settings"
+          data-testid="home-settings-button"
+          aria-label={t("settingsOpen")}
+          title={t("settingsOpen")}
+          onClick={onOpenSettings}
+        >
+          <Settings size={16} aria-hidden="true" />
         </button>
         </div>
       </div>

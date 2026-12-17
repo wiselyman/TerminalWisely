@@ -14,6 +14,7 @@ import {
   captureHostWorkspace,
   discardHostWorkspace,
   migrateHostWorkspace,
+  parkBrowserOverlays,
   restoreHostWorkspace,
 } from "./hostWorkspaceMemory";
 import { isSessionAiSshLeased } from "../lib/aiEngineer/sshLeaseRuntime";
@@ -431,6 +432,8 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     const prev = get().activeTabId;
     if (prev) {
       captureHostWorkspace(prev);
+      // Native WKWebView sits above the DOM — hide it before Home paints.
+      parkBrowserOverlays();
     }
     openManagedHome();
     set((state) => ({

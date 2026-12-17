@@ -64,8 +64,11 @@ describe("FileWisely Chrome document tabs", () => {
     expect(editorWindow).toContain('headerLeadingActions={showTabs ? <div className="editorwisely-tabs"');
     const desktopWindow = readFileSync(resolve(root, "src/components/desktop/DesktopAppWindow.tsx"), "utf8");
     expect(desktopWindow).toContain("leading !== undefined");
-    expect(desktopWindow).toContain("maximized && showWindowTitle");
-    expect(desktopWindow.indexOf("{headerStart}")).toBeLessThan(desktopWindow.indexOf("desktop-app-window-title"));
+    // Maximized: the title leads the chip; apps without a window title (FileWisely) start with headerStart.
+    expect(desktopWindow).toMatch(/\{showWindowTitle \? \(\s*<span\s+className="desktop-app-window-maximized-title"/);
+    expect(desktopWindow.indexOf("{headerStart}")).toBeLessThan(
+      desktopWindow.indexOf('className="desktop-app-window-title"'),
+    );
     expect(fileWindow).toContain("title={name}");
     expect(editorWindow).toContain("title={name}");
     expect(windowCss).not.toContain(".filewisely-window:has(> .filewisely-document-tabs)");
@@ -177,6 +180,12 @@ describe("Home host directory chrome", () => {
     const empty = rule(homeCss, ".home-host-section-empty");
     expect(empty).toMatch(/border:\s*1px dashed/);
     expect(empty).toMatch(/min-height:\s*56px/);
+  });
+
+  it("puts a settings gear in the toolbar that reuses the toolbar button chrome", () => {
+    expect(homeDirectory).toContain('data-testid="home-settings-button"');
+    expect(homeDirectory).toContain("onOpenSettings");
+    expect(rule(homeCss, ".home-host-settings")).toContain("min-height: 36px");
   });
 
   it("summarises the saved host total in the toolbar", () => {

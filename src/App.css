@@ -461,6 +461,23 @@ body,
   app-region: no-drag;
 }
 
+/* Maximized app: [icon] title [restore] [x] sits left, away from the OS window controls. */
+.app-shell.desktop-app-chrome-mode .chrome-maximized-app-controls .desktop-app-window-chip-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  margin-right: 8px;
+  padding-right: 8px;
+  border-right: 1px solid var(--tw-border);
+}
+
+/* The chip sits at the left edge, so the snap flyout opens rightward instead of off-screen. */
+.app-shell.desktop-app-chrome-mode .chrome-maximized-app-controls .desktop-app-window-chip-actions .desktop-snap-layouts {
+  right: auto;
+  left: 0;
+}
+
 /* Titlebar left slot matches sidebar column so the divider lines up. */
 .chrome-sidebar-slot {
   display: flex;

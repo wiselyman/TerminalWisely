@@ -53,6 +53,34 @@ describe("Desktop snap layouts chrome", () => {
     expect(css).toMatch(/cursor:\s*col-resize/);
   });
 
+  it("promotes a maximized app as a title chip (restore + close) with no minimize beside the OS controls", () => {
+    expect(windowSource).toContain("desktop-app-window-chip-actions");
+    const chipStart = windowSource.indexOf('className="desktop-app-window-chip-actions"');
+    const chipBlock = windowSource.slice(chipStart, windowSource.indexOf("</span>", chipStart));
+    expect(chipBlock).toContain("{restoreControl}");
+    expect(chipBlock).toContain("{closeButton}");
+    expect(chipBlock).not.toContain("{minimizeButton}");
+    // Chip is only rendered for the maximized (promoted) header; minimize stays in the window header.
+    expect(windowSource).toMatch(/\{maximized \? \(\s*<>[\s\S]*desktop-app-window-chip-actions/);
+    expect(windowSource).toMatch(/\{maximized \? null : \(\s*<>\s*\{minimizeButton\}/);
+
+    const chip = rule(
+      appCss,
+      ".app-shell.desktop-app-chrome-mode .chrome-maximized-app-controls .desktop-app-window-chip-actions",
+    );
+    expect(chip).toContain("display: inline-flex");
+    expect(chip).toContain("border-right: 1px solid var(--tw-border)");
+    expect(chip).not.toMatch(/#[0-9a-fA-F]{3,8}/);
+
+    // Chip is at the left edge: the snap flyout must open rightward, not clip off-screen.
+    const flyout = rule(
+      appCss,
+      ".app-shell.desktop-app-chrome-mode .chrome-maximized-app-controls .desktop-app-window-chip-actions .desktop-snap-layouts",
+    );
+    expect(flyout).toContain("left: 0");
+    expect(flyout).toContain("right: auto");
+  });
+
   it("raises the maximized chrome titlebar above desktop floats so snap menus stay clickable", () => {
     const titlebar = rule(appCss, ".app-shell.desktop-app-chrome-mode .chrome-titlebar");
     const z = Number(titlebar.match(/z-index:\s*(\d+)/)?.[1] ?? NaN);

@@ -1151,7 +1151,8 @@ impl BrowserManager {
                 .ok_or_else(|| AppError::msg("browser session missing"))?
         };
         let tunnel =
-            TcpTunnel::start_via_socks(socks_port, remote_host.clone(), remote_port).await?;
+            TcpTunnel::start_via_socks_preferring(socks_port, remote_host.clone(), remote_port)
+                .await?;
         let local_port = tunnel.local_port;
         {
             let mut guard = self.inner.lock().await;

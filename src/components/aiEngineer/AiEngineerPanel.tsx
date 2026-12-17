@@ -36,6 +36,7 @@ import {
   canSelectExternalRuntime,
   externalRuntimeStatusKind,
   mergeRuntimeProbe,
+  runtimeStatusTitleKey,
   type ExternalRuntimeStatusKind,
 } from "../../lib/aiEngineer/cursorRuntimeStatus";
 import { openExternalUrl } from "../../lib/aiEngineer/openExternalUrl";
@@ -895,21 +896,6 @@ const RUNTIME_INSTALL_URL: Record<(typeof EXTERNAL_RUNTIME_KINDS)[number], strin
   codex: "https://chatgpt.com/download/",
   claude: "https://claude.ai/code",
 };
-
-function runtimeStatusTitleKey(
-  status: ExternalRuntimeStatusKind,
-):
-  | "aiEngineer.runtime.statusReady"
-  | "aiEngineer.runtime.statusInstallNeeded"
-  | "aiEngineer.runtime.statusLoginNeeded"
-  | "aiEngineer.runtime.statusUnknown" {
-  if (status === "ready" || status === "ready_fake") {
-    return "aiEngineer.runtime.statusReady";
-  }
-  if (status === "install_needed") return "aiEngineer.runtime.statusInstallNeeded";
-  if (status === "login_needed") return "aiEngineer.runtime.statusLoginNeeded";
-  return "aiEngineer.runtime.statusUnknown";
-}
 
 function RuntimeAgentStatusIcon({
   kind,

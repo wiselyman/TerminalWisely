@@ -71,6 +71,10 @@ type Props = {
   /** Render this app's existing body inside another desktop window. */
   embedded?: boolean;
   embeddedTestId?: string;
+  /** Initial float size. Other apps keep the shared 1120×760 default. */
+  preferredFrame?: { width: number; height: number };
+  /** Smallest size for this window. Other apps keep 480×320. */
+  frameMin?: { width: number; height: number };
   children: ReactNode;
 };
 
@@ -104,6 +108,8 @@ export function DesktopAppWindow({
   onCloseRequest,
   embedded = false,
   embeddedTestId,
+  preferredFrame,
+  frameMin,
   children,
 }: Props) {
   const { t } = useTranslation(["tools", "common"]);
@@ -170,11 +176,13 @@ export function DesktopAppWindow({
     if (!surface || !win.open || win.minimized || win.maximized || win.snapped || frame) return;
     const bounds = surfaceBounds(surface);
     if (bounds.width < 32 || bounds.height < 32) return;
-    setAppFrame(appId, centerDesktopFrame(bounds));
+    setAppFrame(appId, centerDesktopFrame(bounds, preferredFrame, frameMin));
   }, [
     appId,
     embedded,
     frame,
+    frameMin,
+    preferredFrame,
     setAppFrame,
     surface,
     win.maximized,
@@ -201,12 +209,73 @@ export function DesktopAppWindow({
         (() => {
           const bounds = surfaceBounds(surface);
           if (bounds.width < 32 || bounds.height < 32) return null;
-          return centerDesktopFrame(bounds);
+          return centerDesktopFrame(bounds, preferredFrame, frameMin);
         })();
   if (!maximized && !snapped && !liveFrame) return null;
 
   const AppIcon = DESKTOP_APPS.find((app) => app.id === appId)?.icon;
   const mark = leading !== undefined ? leading : (AppIcon ? <AppIcon /> : null);
+  const minimizeButton = (
+    <button
+      type="button"
+      className="preview-toolbar-icon"
+      data-testid={minimizeTestId}
+      title={t("desktop.minimizeToDock")}
+      aria-label={t("common:minimize")}
+      onClick={() => minimizeApp(appId)}
+    >
+      <PreviewMinimizeIcon />
+    </button>
+  );
+  const restoreControl = (
+    <span
+      className="desktop-snap-layouts-anchor"
+      onMouseEnter={() => {
+        if (snapLayoutsOpen) keepSnapLayoutsOpen();
+        else openSnapLayoutsSoon();
+      }}
+      onMouseLeave={scheduleCloseSnapLayouts}
+    >
+      <button
+        type="button"
+        className="preview-toolbar-icon"
+        data-testid={maximizeTestId}
+        title={t(maximized || snapped ? "desktop.restore" : "desktop.maximize")}
+        aria-label={t(maximized || snapped ? "desktop.restore" : "desktop.maximize")}
+        aria-haspopup="dialog"
+        aria-expanded={snapLayoutsOpen}
+        onClick={() => {
+          closeSnapLayouts();
+          if (snapped) {
+            setAppSnapped(appId, null);
+            return;
+          }
+          setAppMaximized(appId, !maximized);
+        }}
+      >
+        {maximized || snapped ? <PreviewRestoreIcon /> : <PreviewMaximizeIcon />}
+      </button>
+      {snapLayoutsOpen ? (
+        <DesktopSnapLayoutsMenu appId={appId} onClose={closeSnapLayouts} />
+      ) : null}
+    </span>
+  );
+  const closeButton = (
+    <button
+      type="button"
+      className="preview-toolbar-icon"
+      data-testid={closeTestId}
+      title={t("common:close")}
+      aria-label={t("common:close")}
+      onClick={async () => {
+        if (onCloseRequest && !(await onCloseRequest())) return;
+        closeApp(appId);
+      }}
+    >
+      <PreviewCloseIcon />
+    </button>
+  );
+
   const header = (
     <header
       className={`preview-panel-head desktop-app-window-head is-compact${
@@ -224,6 +293,22 @@ export function DesktopAppWindow({
           {mark}
         </span>
       ) : null}
+      {maximized ? (
+        <>
+          {showWindowTitle ? (
+            <span
+              className="desktop-app-window-maximized-title"
+              data-testid="desktop-app-window-title"
+            >
+              {title}
+            </span>
+          ) : null}
+          <span className="desktop-app-window-chip-actions">
+            {restoreControl}
+            {closeButton}
+          </span>
+        </>
+      ) : null}
       {headerStart}
       {showWindowTitle && !maximized ? (
         <span className="desktop-app-window-title" data-testid="desktop-app-window-title">
@@ -232,78 +317,23 @@ export function DesktopAppWindow({
       ) : null}
       {headerLeadingActions}
       {headerTabs}
-      {maximized && showWindowTitle ? (
-        <span
-          className="desktop-app-window-maximized-title"
-          data-testid="desktop-app-window-title"
-        >
-          {title}
-        </span>
-      ) : (
-        <div className="desktop-app-window-title-wrap is-spacer" aria-hidden />
-      )}
+      <div className="desktop-app-window-title-wrap is-spacer" aria-hidden />
       {centerTitle ? (
         <div className="desktop-app-window-centered-title">{centerTitle}</div>
       ) : null}
       <div className="preview-panel-actions desktop-app-window-actions">
         {headerActions}
-        <button
-          type="button"
-          className="preview-toolbar-icon"
-          data-testid={minimizeTestId}
-          title={t("desktop.minimizeToDock")}
-          aria-label={t("common:minimize")}
-          onClick={() => minimizeApp(appId)}
-        >
-          <PreviewMinimizeIcon />
-        </button>
-        <span
-          className="desktop-snap-layouts-anchor"
-          onMouseEnter={() => {
-            if (snapLayoutsOpen) keepSnapLayoutsOpen();
-            else openSnapLayoutsSoon();
-          }}
-          onMouseLeave={scheduleCloseSnapLayouts}
-        >
-          <button
-            type="button"
-            className="preview-toolbar-icon"
-            data-testid={maximizeTestId}
-            title={t(maximized || snapped ? "desktop.restore" : "desktop.maximize")}
-            aria-label={t(maximized || snapped ? "desktop.restore" : "desktop.maximize")}
-            aria-haspopup="dialog"
-            aria-expanded={snapLayoutsOpen}
-            onClick={() => {
-              closeSnapLayouts();
-              if (snapped) {
-                setAppSnapped(appId, null);
-                return;
-              }
-              setAppMaximized(appId, !maximized);
-            }}
-          >
-            {maximized || snapped ? <PreviewRestoreIcon /> : <PreviewMaximizeIcon />}
-          </button>
-          {snapLayoutsOpen ? (
-            <DesktopSnapLayoutsMenu appId={appId} onClose={closeSnapLayouts} />
-          ) : null}
-        </span>
-        <button
-          type="button"
-          className="preview-toolbar-icon"
-          data-testid={closeTestId}
-          title={t("common:close")}
-          aria-label={t("common:close")}
-          onClick={async () => {
-            if (onCloseRequest && !(await onCloseRequest())) return;
-            closeApp(appId);
-          }}
-        >
-          <PreviewCloseIcon />
-        </button>
+        {maximized ? null : (
+          <>
+            {minimizeButton}
+            {restoreControl}
+            {closeButton}
+          </>
+        )}
       </div>
     </header>
   );
+
 
   const trackPointer = (
     event: ReactPointerEvent,
@@ -332,7 +362,7 @@ export function DesktopAppWindow({
     if ((event.target as HTMLElement).closest("button, .desktop-snap-layouts, .desktop-snap-layouts-anchor")) return;
     const start = liveFrame;
     trackPointer(event, (dx, dy, bounds) => {
-      setAppFrame(appId, moveDesktopFrame(start, dx, dy, bounds));
+      setAppFrame(appId, moveDesktopFrame(start, dx, dy, bounds, frameMin));
     }, desktopDragBounds);
   }
 
@@ -340,7 +370,7 @@ export function DesktopAppWindow({
     if (maximized || snapped || !liveFrame) return;
     const start = liveFrame;
     trackPointer(event, (dx, dy, bounds) => {
-      setAppFrame(appId, resizeDesktopFrame(start, edge, dx, dy, bounds));
+      setAppFrame(appId, resizeDesktopFrame(start, edge, dx, dy, bounds, frameMin));
     });
   };
 

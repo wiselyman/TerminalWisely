@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,6 +14,7 @@ use russh_keys::key::PublicKey;
 use russh_keys::load_secret_key;
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::net::TcpStream;
 use tokio::sync::{mpsc, watch, Mutex};
 use tokio::time::{sleep, timeout, Duration};
 
@@ -39,13 +41,53 @@ fn emit_exec_chunk(on_output: Option<&ExecOutputCallback>, stream: &str, chunk: 
     }
 }
 
+/// Server listen port → port on this computer, for `ssh -R` loopback forwards.
+#[derive(Clone)]
+pub struct RemoteForwardRoutes {
+    inner: Arc<std::sync::Mutex<HashMap<u16, u16>>>,
+}
+
+impl RemoteForwardRoutes {
+    pub fn new() -> Self {
+        Self {
+            inner: Arc::new(std::sync::Mutex::new(HashMap::new())),
+        }
+    }
+
+    pub fn insert(&self, server_port: u16, local_port: u16) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.insert(server_port, local_port);
+        }
+    }
+
+    pub fn remove(&self, server_port: u16) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.remove(&server_port);
+        }
+    }
+
+    pub fn lookup(&self, server_port: u16) -> Option<u16> {
+        self.inner
+            .lock()
+            .ok()
+            .and_then(|guard| guard.get(&server_port).copied())
+    }
+}
+
 pub struct ClientHandler {
     fingerprint: Arc<std::sync::Mutex<Option<String>>>,
+    remote_routes: RemoteForwardRoutes,
 }
 
 impl ClientHandler {
-    fn new(fingerprint: Arc<std::sync::Mutex<Option<String>>>) -> Self {
-        Self { fingerprint }
+    fn new(
+        fingerprint: Arc<std::sync::Mutex<Option<String>>>,
+        remote_routes: RemoteForwardRoutes,
+    ) -> Self {
+        Self {
+            fingerprint,
+            remote_routes,
+        }
     }
 }
 
@@ -64,6 +106,31 @@ impl client::Handler for ClientHandler {
         }
         Ok(true)
     }
+
+    async fn server_channel_open_forwarded_tcpip(
+        &mut self,
+        channel: russh::Channel<russh::client::Msg>,
+        _connected_address: &str,
+        connected_port: u32,
+        _originator_address: &str,
+        _originator_port: u32,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        let Some(local_port) = u16::try_from(connected_port)
+            .ok()
+            .and_then(|port| self.remote_routes.lookup(port))
+        else {
+            return Ok(());
+        };
+        tokio::spawn(async move {
+            let Ok(mut local) = TcpStream::connect(("127.0.0.1", local_port)).await else {
+                return;
+            };
+            let mut remote = channel.into_stream();
+            let _ = tokio::io::copy_bidirectional(&mut local, &mut remote).await;
+        });
+        Ok(())
+    }
 }
 
 pub struct SshSession {
@@ -79,6 +146,7 @@ pub struct SshSession {
     resize_tx: mpsc::UnboundedSender<(u16, u16)>,
     shutdown_tx: watch::Sender<bool>,
     shell_dead: Arc<AtomicBool>,
+    remote_routes: RemoteForwardRoutes,
 }
 
 /// Short-lived SSH connection used only for file transfer (not shared with the shell).
@@ -384,6 +452,7 @@ async fn connect_ssh_transport(
     host: &str,
     port: u16,
     username: &str,
+    remote_routes: RemoteForwardRoutes,
 ) -> AppResult<(client::Handle<ClientHandler>, Option<String>)> {
     let config = ssh_client_config();
     let proxy_command = configured_proxy_command(host, port, username).await?;
@@ -402,7 +471,7 @@ async fn connect_ssh_transport(
             client::connect_stream(
                 config.clone(),
                 stream,
-                ClientHandler::new(fingerprint_slot.clone()),
+                ClientHandler::new(fingerprint_slot.clone(), remote_routes.clone()),
             )
             .await
             .map_err(AppError::from)
@@ -1031,8 +1100,13 @@ pub async fn open_transfer_connection(
     check_cancel(cancel)?;
 
     let connect = async {
-        let (mut handle, _fp) =
-            connect_ssh_transport(&request.host, request.port, &request.username).await?;
+        let (mut handle, _fp) = connect_ssh_transport(
+            &request.host,
+            request.port,
+            &request.username,
+            RemoteForwardRoutes::new(),
+        )
+        .await?;
         authenticate_handle(&mut handle, request).await?;
         Ok::<_, AppError>(Arc::new(Mutex::new(handle)))
     };
@@ -1068,8 +1142,14 @@ impl SshSession {
         cols: u16,
         rows: u16,
     ) -> AppResult<(Self, Option<probe::ServerOsProfile>)> {
-        let (mut handle, host_fingerprint) =
-            connect_ssh_transport(&request.host, request.port, &request.username).await?;
+        let remote_routes = RemoteForwardRoutes::new();
+        let (mut handle, host_fingerprint) = connect_ssh_transport(
+            &request.host,
+            request.port,
+            &request.username,
+            remote_routes.clone(),
+        )
+        .await?;
 
         authenticate_handle(&mut handle, &request).await?;
 
@@ -1109,6 +1189,7 @@ impl SshSession {
             resize_tx: mpsc::unbounded_channel().0,
             shutdown_tx: watch::channel(false).0,
             shell_dead: shell_dead.clone(),
+            remote_routes,
         };
 
         session.spawn_shell_loop(
@@ -1218,6 +1299,7 @@ impl SshSession {
             &self.connect_request.host,
             self.connect_request.port,
             &self.connect_request.username,
+            self.remote_routes.clone(),
         )
         .await?;
         authenticate_handle(&mut handle, &self.connect_request).await?;
@@ -1247,6 +1329,10 @@ impl SshSession {
 
     pub fn handle(&self) -> Arc<Mutex<client::Handle<ClientHandler>>> {
         self.handle.clone()
+    }
+
+    pub fn remote_routes(&self) -> RemoteForwardRoutes {
+        self.remote_routes.clone()
     }
 
     pub async fn current_remote_cwd(&self) -> String {

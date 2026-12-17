@@ -623,6 +623,10 @@
   background: linear-gradient(160deg, #7188ee 0%, #3f4fc4 100%);
 }
 
+.host-desktop-glyph.is-portforward {
+  background: linear-gradient(160deg, var(--tw-accent-bright) 0%, var(--tw-accent-emphasis) 100%);
+}
+
 .host-desktop-dock {
   position: relative;
   align-self: center;

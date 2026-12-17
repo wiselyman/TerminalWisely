@@ -34,6 +34,20 @@ export function externalRuntimeStatusKind(
   return "not_ready";
 }
 
+export type RuntimeStatusTitleKey =
+  | "aiEngineer.runtime.statusReady"
+  | "aiEngineer.runtime.statusInstallNeeded"
+  | "aiEngineer.runtime.statusLoginNeeded"
+  | "aiEngineer.runtime.statusUnknown";
+
+/** i18n key (namespace `tools`) for a coarse status. */
+export function runtimeStatusTitleKey(status: ExternalRuntimeStatusKind): RuntimeStatusTitleKey {
+  if (status === "ready" || status === "ready_fake") return "aiEngineer.runtime.statusReady";
+  if (status === "install_needed") return "aiEngineer.runtime.statusInstallNeeded";
+  if (status === "login_needed") return "aiEngineer.runtime.statusLoginNeeded";
+  return "aiEngineer.runtime.statusUnknown";
+}
+
 /** A timed-out or failed probe must not replace a conclusive one. */
 export function mergeRuntimeProbe(
   prev: RuntimeProbeResult | null | undefined,

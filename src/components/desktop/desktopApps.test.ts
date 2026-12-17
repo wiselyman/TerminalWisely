@@ -7,6 +7,14 @@ describe("desktop apps by target", () => {
     const sshIds = getDesktopAppsForTarget({ kind: "ssh", sessionId: "host-1" }).map((app) => app.id);
 
     expect(localIds).toEqual(["terminal", "aiLocal", "filewisely"]);
-    expect(sshIds).toEqual(["files", "processes", "browser", "terminal", "aiLinux", "filewisely"]);
+    expect(sshIds).toEqual([
+      "files",
+      "processes",
+      "browser",
+      "terminal",
+      "aiLinux",
+      "filewisely",
+      "portforward",
+    ]);
   });
 });

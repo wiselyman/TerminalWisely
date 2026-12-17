@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
 
-use super::secrets::load_settings_for_sidecar;
+use super::secrets::{load_agent_bin_dirs_json, load_settings_for_sidecar};
 
 static SIDECAR: OnceLock<Mutex<Option<SidecarState>>> = OnceLock::new();
 /// Serialize first-launch Python provisioning (Windows races corrupt venv copies).
@@ -983,6 +983,8 @@ fn hot_reload_sidecar_config(app: &AppHandle) -> AppResult<bool> {
         } else {
             settings.security_mode.clone()
         },
+        "agent_bin_dirs": serde_json::from_str::<serde_json::Value>(&load_agent_bin_dirs_json(app))
+            .unwrap_or_else(|_| serde_json::json!({})),
     });
     let resp = sidecar_http(
         app,
@@ -1080,6 +1082,7 @@ pub fn restart_sidecar(app: &AppHandle) -> AppResult<SidecarInfo> {
         .stdout(Stdio::from(log_file))
         .stderr(Stdio::from(log_err));
 
+    cmd.env("TW_AI_AGENT_BIN_DIRS", load_agent_bin_dirs_json(app));
     // Always set (even empty) so we never inherit a stale key from the parent env.
     cmd.env(
         "TW_AI_API_KEY",

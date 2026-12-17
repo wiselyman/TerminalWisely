@@ -46,9 +46,10 @@ export function desktopWindowDragBounds(
 export function clampDesktopFrame(
   frame: DesktopWindowFrame,
   bounds: Bounds,
+  min: { width: number; height: number } = DESKTOP_FRAME_MIN,
 ): DesktopWindowFrame {
-  const minW = Math.min(DESKTOP_FRAME_MIN.width, Math.max(0, bounds.width));
-  const minH = Math.min(DESKTOP_FRAME_MIN.height, Math.max(0, bounds.height));
+  const minW = Math.min(min.width, Math.max(0, bounds.width));
+  const minH = Math.min(min.height, Math.max(0, bounds.height));
   const width = Math.max(minW, Math.min(frame.width, Math.max(minW, bounds.width)));
   const height = Math.max(minH, Math.min(frame.height, Math.max(minH, bounds.height)));
   const x = Math.min(Math.max(0, frame.x), Math.max(0, bounds.width - width));
@@ -56,9 +57,13 @@ export function clampDesktopFrame(
   return { x, y, width, height };
 }
 
-export function centerDesktopFrame(bounds: Bounds): DesktopWindowFrame {
-  const width = Math.min(DESKTOP_FRAME_DEFAULT.width, bounds.width);
-  const height = Math.min(DESKTOP_FRAME_DEFAULT.height, bounds.height);
+export function centerDesktopFrame(
+  bounds: Bounds,
+  preferred: { width: number; height: number } = DESKTOP_FRAME_DEFAULT,
+  min: { width: number; height: number } = DESKTOP_FRAME_MIN,
+): DesktopWindowFrame {
+  const width = Math.min(preferred.width, bounds.width);
+  const height = Math.min(preferred.height, bounds.height);
   return clampDesktopFrame(
     {
       x: (bounds.width - width) / 2,
@@ -67,6 +72,7 @@ export function centerDesktopFrame(bounds: Bounds): DesktopWindowFrame {
       height,
     },
     bounds,
+    min,
   );
 }
 
@@ -116,6 +122,7 @@ export function moveDesktopFrame(
   dx: number,
   dy: number,
   bounds: Bounds,
+  min: { width: number; height: number } = DESKTOP_FRAME_MIN,
 ): DesktopWindowFrame {
   return clampDesktopFrame(
     {
@@ -125,6 +132,7 @@ export function moveDesktopFrame(
       height: start.height,
     },
     bounds,
+    min,
   );
 }
 
@@ -134,6 +142,7 @@ export function resizeDesktopFrame(
   dx: number,
   dy: number,
   bounds: Bounds,
+  min: { width: number; height: number } = DESKTOP_FRAME_MIN,
 ): DesktopWindowFrame {
   let { x, y, width, height } = start;
   if (edge.includes("e")) width += dx;
@@ -146,7 +155,7 @@ export function resizeDesktopFrame(
     height -= dy;
     y += dy;
   }
-  return clampDesktopFrame({ x, y, width, height }, bounds);
+  return clampDesktopFrame({ x, y, width, height }, bounds, min);
 }
 
 type WindowFlags = { open: boolean; minimized: boolean };

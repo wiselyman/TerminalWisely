@@ -784,7 +784,27 @@ function readStyles() {
 
 // --- Model provider presets (OpenAI-compat only) ---
 {
-  const settings = read("src/components/aiEngineer/AiEngineerSettings.tsx");
+  const settings = read("src/components/aiEngineer/AiModelProfilesEditor.tsx");
+  const overlay = read("src/components/aiEngineer/AiEngineerSettings.tsx");
+  const modelsTab = read("src/components/settings/ModelSettingsTab.tsx");
+  if (overlay.includes("<AiModelProfilesEditor") && modelsTab.includes("<AiModelProfilesEditor")) {
+    pass("settings.models-shared-editor", "AI overlay and Settings Models tab share one editor");
+  } else {
+    fail("settings.models-shared-editor", "model editor is not shared");
+  }
+  const dialog = read("src/components/AppSettingsDialog.tsx");
+  const agentsTab = read("src/components/settings/AgentSettingsTab.tsx");
+  const homeDirectory = read("src/components/home/HomeHostDirectory.tsx");
+  if (
+    homeDirectory.includes('data-testid="home-settings-button"') &&
+    ["<GeneralSettingsTab", "<ModelSettingsTab", "<AgentSettingsTab"].every((tag) => dialog.includes(tag)) &&
+    agentsTab.includes("probeRuntime") &&
+    agentsTab.includes("agent_bin_dirs")
+  ) {
+    pass("settings.home-tabs", "Home gear opens General / Models / Agents tabs");
+  } else {
+    fail("settings.home-tabs", "Home settings entry or tabs missing");
+  }
   for (const type of ["openai", "anthropic", "gemini", "ollama"]) {
     if (settings.includes(`"${type}"`) || settings.includes(`'${type}'`)) {
       pass(`provider.type.${type}`, type);
@@ -2059,20 +2079,30 @@ pass(
 
   const releaseNotes = read("RELEASE_NOTES.md");
   const changelog = read("CHANGELOG.md");
+  const releaseArchive017 = read("release-notes/v0.1.7.md").trim();
   const releaseArchive016 = read("release-notes/v0.1.6.md").trim();
   const releaseArchive015 = read("release-notes/v0.1.5.md").trim();
   const releaseArchive014 = read("release-notes/v0.1.4.md").trim();
   const nextReleaseHeading = releaseNotes.indexOf("\n# ");
-  const release016 = (nextReleaseHeading >= 0 ? releaseNotes.slice(0, nextReleaseHeading) : releaseNotes).trim();
-  const changelogStart016 = changelog.indexOf("## [0.1.6]");
+  const release017 = (nextReleaseHeading >= 0 ? releaseNotes.slice(0, nextReleaseHeading) : releaseNotes).trim();
+  const changelogStart017 = changelog.indexOf("## [0.1.7]");
+  const changelogStart016 = changelog.indexOf("\n## [0.1.6]");
   const changelogStart015 = changelog.indexOf("\n## [0.1.5]");
   const changelogStart014 = changelog.indexOf("\n## [0.1.4]");
+  const changelog017 = (changelogStart017 >= 0 && changelogStart016 > changelogStart017
+    ? changelog.slice(changelogStart017, changelogStart016)
+    : "").trim();
   const changelog016 = (changelogStart016 >= 0 && changelogStart015 > changelogStart016
-    ? changelog.slice(changelogStart016, changelogStart015)
+    ? changelog.slice(changelogStart016 + 1, changelogStart015)
     : "").trim();
   const changelog015 = (changelogStart015 >= 0 && changelogStart014 > changelogStart015
     ? changelog.slice(changelogStart015 + 1, changelogStart014)
     : "").trim();
+  const describes017 = (body) => body.includes("TerminalWisely")
+    && body.toLowerCase().includes("port forward")
+    && body.toLowerCase().includes("settings")
+    && body.includes("端口转发")
+    && body.includes("设置");
   const describes016 = (body) => body.includes("TerminalWisely")
     && body.includes("Workbench")
     && body.includes("connect")
@@ -2085,15 +2115,24 @@ pass(
     && body.includes("FileWisely")
     && body.includes("TW")
     && body.includes("磨砂");
-  const release016Aligned = release016.startsWith("# TerminalWisely v0.1.6")
-    && releaseArchive016 === release016
+  const release017Aligned = release017.startsWith("# TerminalWisely v0.1.7")
+    && releaseArchive017 === release017
+    && changelog017.startsWith("## [0.1.7]")
+    && describes017(release017)
+    && describes017(changelog017);
+  if (release017Aligned) {
+    pass("docs.release-0.1.7", "0.1.7 notes describe port forward, Home settings, and host monitoring fixes");
+  } else {
+    fail("docs.release-0.1.7", "0.1.7 notes must cover port forward and Home settings (EN+ZH)");
+  }
+  const release016Aligned = releaseArchive016.startsWith("# TerminalWisely v0.1.6")
     && changelog016.startsWith("## [0.1.6]")
-    && describes016(release016)
+    && describes016(releaseArchive016)
     && describes016(changelog016);
   if (release016Aligned) {
-    pass("docs.release-0.1.6", "0.1.6 notes describe TerminalWisely product name, connect dedupe, and desktop polish");
+    pass("docs.release-0.1.6", "0.1.6 archive still describes TerminalWisely product name, connect dedupe, and desktop polish");
   } else {
-    fail("docs.release-0.1.6", "0.1.6 notes must cover product name, connect dedupe, and desktop polish (EN+ZH)");
+    fail("docs.release-0.1.6", "0.1.6 archive must cover product name, connect dedupe, and desktop polish (EN+ZH)");
   }
   const release015Aligned = releaseArchive015.startsWith("# TerminalWisely v0.1.5")
     && changelog015.startsWith("## [0.1.5]")

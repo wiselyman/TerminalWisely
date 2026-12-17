@@ -112,3 +112,23 @@ def test_media_get_route(tmp_path, monkeypatch) -> None:
         assert body["data_url"].startswith("data:image/png;base64,")
         raw = base64.b64decode(body["data_url"].split(",", 1)[1])
         assert raw.startswith(b"\x89PNG")
+
+
+def test_runtime_config_bin_dirs_only_keeps_model_env(monkeypatch, tmp_path) -> None:
+    import app.runtime.local_cli as local_cli
+
+    monkeypatch.setenv("TW_AI_MODEL", "keep-me")
+    monkeypatch.setenv("TW_AI_PROVIDER", "ollama")
+    monkeypatch.setattr(local_cli, "_BIN_DIR_OVERRIDES", {})
+    with TestClient(app) as client:
+        denied = client.post("/v1/runtime/config", json={"agent_bin_dirs": {}})
+        assert denied.status_code == 401
+        r = client.post(
+            "/v1/runtime/config",
+            json={"agent_bin_dirs": {"codex": str(tmp_path)}},
+            headers=_auth(),
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["model"] == "keep-me"
+        assert r.json()["provider"] == "ollama"
+    assert local_cli.bin_dir_overrides() == {"codex": str(tmp_path)}

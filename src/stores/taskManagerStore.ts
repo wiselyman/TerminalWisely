@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import i18n from "../i18n";
 import { formatAppError } from "../lib/formatAppError";
+import { nextSshPollDelayMs } from "../lib/sshPollBackoff";
 import type { ProcessEntry, ProcessListResult, SessionKind } from "../types";
 import type { ProcessSortKey, SortDirection } from "../components/TaskManagerTable";
 import { useFindStore } from "./findStore";
@@ -24,8 +25,15 @@ type ProcessRefreshMode = "basic" | "ports" | "full";
 
 const processFetchSeq = new Map<string, number>();
 let portsFetchInflight = 0;
+let basicFetchInflight = 0;
+let lastBasicFetchDurationMs = 0;
 const processCache = new Map<string, ProcessEntry[]>();
 const killedProcessTombstones = new Map<string, Map<number, number>>();
+
+/** Delay until the next basic process poll. */
+export function nextProcessPollDelayMs(): number {
+  return nextSshPollDelayMs({ lastDurationMs: lastBasicFetchDurationMs });
+}
 
 function readSortKey(): ProcessSortKey {
   const value = localStorage.getItem(TASK_MANAGER_SORT_KEY);
@@ -259,7 +267,7 @@ export const useTaskManagerStore = create<TaskManagerState>((set, get) => ({
       return;
     }
 
-    if (refreshMode === "basic" && get().loading) {
+    if (refreshMode === "basic" && (get().loading || basicFetchInflight > 0)) {
       return;
     }
     if (refreshMode === "ports" && (get().loading || portsFetchInflight > 0)) {
@@ -350,6 +358,8 @@ export const useTaskManagerStore = create<TaskManagerState>((set, get) => ({
       }
 
       if (refreshMode === "basic") {
+        basicFetchInflight += 1;
+        const startedAt = Date.now();
         try {
           const result = await listProcesses(target, "basic");
           if (isStale()) return;
@@ -362,6 +372,9 @@ export const useTaskManagerStore = create<TaskManagerState>((set, get) => ({
           });
         } catch (err) {
           fail(err, true);
+        } finally {
+          lastBasicFetchDurationMs = Math.max(0, Date.now() - startedAt);
+          basicFetchInflight = Math.max(0, basicFetchInflight - 1);
         }
         return;
       }

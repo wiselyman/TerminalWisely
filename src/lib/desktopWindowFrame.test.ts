@@ -13,11 +13,22 @@ const bounds = { width: 1200, height: 800 };
 
 describe("desktopWindowFrame", () => {
   it("centers a default window inside the surface", () => {
-    const frame = centerDesktopFrame(bounds);
-    expect(frame.width).toBeLessThanOrEqual(bounds.width);
-    expect(frame.height).toBeLessThanOrEqual(bounds.height);
-    expect(frame.x).toBeGreaterThan(0);
-    expect(frame.y).toBeGreaterThan(0);
+    const frame = centerDesktopFrame({ width: 1400, height: 900 });
+    expect(frame).toEqual({ x: 140, y: 70, width: 1120, height: 760 });
+  });
+
+  it("centers a smaller preferred frame without changing the shared default", () => {
+    const frame = centerDesktopFrame(bounds, { width: 640, height: 320 });
+    expect(frame).toEqual({ x: 280, y: 240, width: 640, height: 320 });
+  });
+
+  it("lets one window open below the shared minimum", () => {
+    const frame = centerDesktopFrame(
+      bounds,
+      { width: 560, height: 200 },
+      { width: 440, height: 160 },
+    );
+    expect(frame).toEqual({ x: 320, y: 300, width: 560, height: 200 });
   });
 
   it("cascades a frame down-right from a source window and detects near-equal frames", () => {

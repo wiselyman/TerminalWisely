@@ -69,8 +69,37 @@ describe("dock glyphs and workbench label", () => {
     const localIds = getDesktopAppsForTarget({ kind: "local" }).map((app) => app.id);
     const sshIds = getDesktopAppsForTarget({ kind: "ssh", sessionId: "host-1" }).map((app) => app.id);
     expect(localIds).toEqual(["terminal", "aiLocal", "filewisely"]);
-    expect(sshIds).toEqual(["files", "processes", "browser", "terminal", "aiLinux", "filewisely"]);
+    expect(sshIds).toEqual([
+      "files",
+      "processes",
+      "browser",
+      "terminal",
+      "aiLinux",
+      "filewisely",
+      "portforward",
+    ]);
     expect(sshIds.filter((id) => id === "filewisely")).toHaveLength(1);
+  });
+
+  it("draws a stroke-only forward mark on the ssh port-forward dock tile", () => {
+    const ssh = getDesktopAppsForTarget({ kind: "ssh", sessionId: "host-1" });
+    const local = getDesktopAppsForTarget({ kind: "local" });
+    const app = ssh.find((item) => item.id === "portforward");
+    expect(app?.testId).toBe("dock-app-portforward");
+    expect(app?.labelKey).toBe("desktop.appPortForward");
+    expect(local.some((item) => item.id === "portforward")).toBe(false);
+    const glyph = markup(app!.icon);
+    expect(glyph).toContain('stroke="currentColor"');
+    expect(glyph).not.toMatch(/#[0-9a-fA-F]{3,8}/);
+    const en = JSON.parse(readFileSync(resolve(root, "src/i18n/locales/en/tools.json"), "utf8")) as Record<string, string>;
+    const zh = JSON.parse(readFileSync(resolve(root, "src/i18n/locales/zh-CN/tools.json"), "utf8")) as Record<string, string>;
+    expect(en["desktop.appPortForward"]).toBe("Port Forward");
+    expect(zh["desktop.appPortForward"]).toBe("端口转发");
+    expect(en["portForward.held"]).toBe("Local port {{port}} is in use by {{holder}}");
+    expect(zh["portForward.held"]).toBe("本地端口 {{port}} 已被 {{holder}} 占用");
+    expect(en["portForward.busy"]).toBe("Local port {{port}} is in use by another program");
+    expect(zh["portForward.busy"]).toBe("本地端口 {{port}} 已被其他程序占用");
+    expect(zh["portForward.disconnected"]).toBe("先连上这台服务器");
   });
 
   it("shows Workbench / 工作台 on the existing dock and window-title key", () => {

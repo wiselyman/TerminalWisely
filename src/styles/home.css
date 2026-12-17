@@ -44,6 +44,7 @@
 
 .home-host-add-host,
 .home-host-add-group,
+.home-host-settings,
 .home-host-group-actions button,
 .home-host-group-rename button,
 .home-host-card-actions button {
@@ -59,7 +60,8 @@
 }
 
 .home-host-add-host,
-.home-host-add-group {
+.home-host-add-group,
+.home-host-settings {
   min-height: 36px;
   padding: 0 12px;
   color: var(--tw-fg);
@@ -67,6 +69,7 @@
 
 .home-host-add-host:hover,
 .home-host-add-group:hover,
+.home-host-settings:hover,
 .home-host-group-actions button:hover,
 .home-host-group-rename button:hover,
 .home-host-card-actions button:hover {

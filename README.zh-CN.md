@@ -6,7 +6,7 @@
 
 [English](./README.md) | **中文**
 
-**当前版本：0.1.6** · **最新版本：[下载最新版本](https://github.com/wiselyman/TerminalWisely/releases/latest)**
+**当前版本：0.1.7** · **最新版本：[下载最新版本](https://github.com/wiselyman/TerminalWisely/releases/latest)**
 
 **AI 运维、桌面化远程 Linux、统一工作台。** 连接 SSH 主机，像用桌面一样操作远端，在同一会话里与 AI 协作，并在应用内编辑或预览远程文件。
 
@@ -60,7 +60,7 @@
 
 点开已保存主机，工作区变成这台机器的桌面。侧栏与状态栏不动；Dock 应用以圆角浮动窗打开。离开再回来，窗口还在。
 
-**SSH Dock：** 文件、进程、浏览器（主机网络，含 `127.0.0.1`）、终端、AI Linux、工作台。
+**SSH Dock：** 文件、进程、浏览器（主机网络，含 `127.0.0.1`）、终端、AI Linux、端口转发（本地 / 远程 / 动态 SOCKS）、工作台。
 
 **Home：** 主机目录启动器；Local Desktop 固定为第一个标签，含 Terminal、AI Local 和工作台（本机已有文件 / 浏览器 / 进程工具，不在 Home Dock 重复）。
 
@@ -99,7 +99,7 @@
 
 1. 添加 SSH 并连接，或从 Home 打开 Local Desktop。
 2. 可选：打开 AI → 内置模型，或 Cursor / Codex / Claude Code。
-3. 内置模式：设置 → 添加模型 Profile（Base URL + 模型名）。
+3. 内置模式：Home → 设置（齿轮）→ 模型 → 添加模型 Profile（Base URL + 模型名）。Agent 页签会检测 Cursor / Codex / Claude CLI，并可为每个指定安装目录。
 4. 对标记为系统变更的命令选择批准或拒绝。
 
 ---

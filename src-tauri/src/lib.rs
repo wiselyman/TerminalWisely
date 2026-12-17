@@ -391,6 +391,9 @@ pub fn run() {
             commands::markdown_pandoc_cancel,
             commands::markdown_pandoc_import_file,
             commands::get_update_target,
+            commands::port_forward::port_forward_list,
+            commands::port_forward::port_forward_start,
+            commands::port_forward::port_forward_stop,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

@@ -1099,6 +1099,7 @@ test.describe("Host desktop mode", () => {
     await expect(page.getByTestId("dock-app-browser")).toBeVisible();
     await expect(page.getByTestId("dock-app-terminal")).toBeVisible();
     await expect(page.getByTestId("dock-app-ai-linux")).toBeVisible();
+    await expect(page.getByTestId("dock-app-portforward")).toBeVisible();
     await expect(page.locator(".app-shell.desktop-mode")).toBeVisible();
     await expect(page.getByTestId("host-desktop-empty")).toBeVisible();
 
@@ -1112,6 +1113,47 @@ test.describe("Host desktop mode", () => {
     expect(panelBox!.x + panelBox!.width).toBeGreaterThanOrEqual(
       termBox!.x + termBox!.width - 1,
     );
+  });
+
+  test("Local desktop omits port forward", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openHome();
+    await page.getByTestId("local-fs-tool").click();
+    await expect(page.getByTestId("dock-app-terminal")).toBeVisible();
+    await expect(page.getByTestId("dock-app-portforward")).toHaveCount(0);
+  });
+
+  test("SSH desktop port forward opens a compact table", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openSshTab();
+    await page.getByTestId("local-fs-tool").click();
+    await page.getByTestId("dock-app-portforward").click();
+    await expect(page.getByTestId("port-forward-window")).toBeVisible();
+    await expect(page.getByTestId("port-forward-table")).toBeVisible();
+    await expect(page.getByTestId("port-forward-table").getByRole("columnheader")).toHaveCount(5);
+    await expect(page.getByTestId("port-forward-add")).toBeVisible();
+    await expect(page.getByTestId("port-forward-row")).toHaveCount(0);
+    const box = await page.getByTestId("port-forward-window-float").boundingBox();
+    expect(box).toBeTruthy();
+    expect(box!.width).toBeLessThan(700);
+    expect(box!.height).toBeLessThan(320);
+    await page.getByTestId("port-forward-add").click();
+    await expect(page.getByTestId("port-forward-intent-picker")).toBeVisible();
+    await page.getByTestId("port-forward-intent-local").click();
+    await expect(page.getByTestId("port-forward-intent-picker")).toHaveCount(0);
+    const row = page.getByTestId("port-forward-row");
+    await expect(row.getByTestId("port-forward-kind")).toHaveAttribute("data-kind", "local");
+    await row.getByTestId("port-forward-remote-port").fill("3306");
+    await row.getByTestId("port-forward-local-port").fill("3306");
+    await row.getByTestId("port-forward-start").click();
+    await expect(page.getByTestId("port-forward-address")).toContainText("127.0.0.1:3306");
+    await expect(page.getByTestId("port-forward-hint")).toBeVisible();
+    await expect(page.getByTestId("port-forward-copy")).toBeVisible();
+    await page.getByTestId("port-forward-close").click();
+    await expect(page.getByTestId("port-forward-window")).toHaveCount(0);
+    await expect(page.getByTestId("host-desktop-panel")).toBeVisible();
   });
 
   test("Desktop omits the menubar and keeps host identity on the status bar", async ({ page }) => {
@@ -1149,9 +1191,18 @@ test.describe("Host desktop mode", () => {
     await expect(appChrome).toBeVisible();
     await expect(appChrome.getByTestId("desktop-app-window-title")).toBeVisible();
     await expect(app.locator(".desktop-app-window-head")).toHaveCount(0);
-    await expect(appChrome.getByTestId("host-file-manager-minimize")).toBeVisible();
+    await expect(appChrome.getByTestId("host-file-manager-minimize")).toHaveCount(0);
     await expect(appChrome.getByTestId("host-file-manager-maximize")).toBeVisible();
     await expect(appChrome.getByTestId("host-file-manager-close")).toBeVisible();
+    // Chip layout: restore + close sit beside the title on the left, not beside the OS controls.
+    const chromeBox = await appChrome.boundingBox();
+    const titleBox = await appChrome.getByTestId("desktop-app-window-title").boundingBox();
+    const restoreBox = await appChrome.getByTestId("host-file-manager-maximize").boundingBox();
+    const closeBox = await appChrome.getByTestId("host-file-manager-close").boundingBox();
+    expect(chromeBox && titleBox && restoreBox && closeBox).toBeTruthy();
+    expect(restoreBox!.x).toBeGreaterThanOrEqual(titleBox!.x + titleBox!.width - 2);
+    expect(closeBox!.x).toBeGreaterThan(restoreBox!.x);
+    expect(closeBox!.x + closeBox!.width).toBeLessThan(chromeBox!.x + chromeBox!.width / 2);
 
     const stage = page.locator(".host-desktop-stage");
     const stageBox = await stage.boundingBox();
@@ -1198,7 +1249,11 @@ test.describe("Host desktop mode", () => {
 
     await page.getByTestId("host-file-manager-maximize").click();
     await expect(dock).toHaveAttribute("data-visible", "false");
-    await page.getByTestId("desktop-maximized-app-controls").getByTestId("host-file-manager-minimize").click();
+    // Maximized: the app has no minimize beside the OS controls. Restore, then minimize.
+    await expect(page.getByTestId("desktop-maximized-app-controls").getByTestId("host-file-manager-minimize")).toHaveCount(0);
+    await page.getByTestId("desktop-maximized-app-controls").getByTestId("host-file-manager-maximize").click();
+    await expect(app).toHaveAttribute("data-maximized", "false");
+    await page.getByTestId("host-file-manager-minimize").click();
     await expect(app).toHaveCount(0);
     await expect(dock).toHaveAttribute("data-visible", "true");
 

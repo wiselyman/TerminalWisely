@@ -64,6 +64,7 @@ let localProcesses = [{ pid: 42001, name: "e2e-worker", command: "worker --local
 let localFsText = new Map<string, string>([["/tmp/e2e-file.txt", "local test contents"]]);
 let lastAiTerminalExec: Record<string, unknown> | null = null;
 let lastAiLease: Record<string, unknown> | null = null;
+const portForwards: Array<Record<string, unknown>> = [];
 let lastKillProcess: Record<string, unknown> | null = null;
 let lastTerminalCommand: Record<string, unknown> | null = null;
 let createSshCallCount = 0;
@@ -826,6 +827,7 @@ const handlers: Record<string, (args: InvokeArgs) => unknown | Promise<unknown>>
       security_mode: string;
       agent_runtime?: string;
       active_profile_id?: string;
+      agent_bin_dirs?: Record<string, string>;
     };
     return {
       active_profile_id:
@@ -836,6 +838,8 @@ const handlers: Record<string, (args: InvokeArgs) => unknown | Promise<unknown>>
         (u.agent_runtime as string) ?? cur?.agent_runtime ?? "builtin",
       profiles: u.profiles ?? cur?.profiles ?? [],
       security_mode: u.security_mode ?? cur?.security_mode ?? "safe",
+      agent_bin_dirs:
+        (u.agent_bin_dirs as Record<string, string> | undefined) ?? cur?.agent_bin_dirs ?? {},
     };
   },
   ai_list_models: () => ({ models: ["qwen-test"], error: null }),
@@ -866,6 +870,35 @@ const handlers: Record<string, (args: InvokeArgs) => unknown | Promise<unknown>>
     return { ok: true, lease_id: "e2e-lease" };
   },
   "plugin:resources|close": () => null,
+  port_forward_list: () => portForwards.slice(),
+  port_forward_start: (args) => {
+    const request = (args as { request?: Record<string, unknown> }).request ?? {};
+    const row = {
+      kind: request.kind ?? "local",
+      local_port: request.local_port ?? 0,
+      session_id: request.session_id ?? "",
+      server_label: request.server_label ?? "",
+      remote_host: request.remote_host ?? "127.0.0.1",
+      remote_port: request.remote_port ?? 0,
+    };
+    const index = portForwards.findIndex((item) => {
+      if (item.session_id !== row.session_id || item.kind !== row.kind) return false;
+      return row.kind === "remote" ? item.remote_port === row.remote_port : item.local_port === row.local_port;
+    });
+    if (index >= 0) portForwards[index] = row;
+    else portForwards.push(row);
+    return row;
+  },
+  port_forward_stop: (args) => {
+    const payload = (args ?? {}) as Record<string, unknown>;
+    const kind = payload.kind ?? "local";
+    const index = portForwards.findIndex((item) => {
+      if (item.session_id !== payload.session_id || item.kind !== kind) return false;
+      return kind === "remote" ? item.remote_port === payload.remote_port : item.local_port === payload.local_port;
+    });
+    if (index >= 0) portForwards.splice(index, 1);
+    return null;
+  },
 
 };
 

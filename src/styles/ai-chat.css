@@ -2652,6 +2652,17 @@
   font-size:12.5px;
 }
 .ai-engineer-settings-wide { width:min(520px,94vw); }
+/* Same editor hosted inside the app settings Modal: the Modal owns frame and scroll. */
+.ai-engineer-settings-embedded {
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+.ai-engineer-settings-embedded .ai-engineer-settings-body { padding: 0; }
 .ai-engineer-run-trace {
   /* Standalone fallback; normally nested under .ai-engineer-composer-stack. */
   margin: 0;

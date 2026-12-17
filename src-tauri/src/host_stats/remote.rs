@@ -1,95 +1,83 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::sync::Mutex;
 
 use crate::error::{AppError, AppResult};
-use crate::ssh::client::{exec_command, ClientHandler};
+use crate::ssh::client::{exec_command_capture_with_limits, ClientHandler, ExecCaptureLimits};
 use crate::types::HostStatsSnapshot;
 use russh::client;
 
-// POSIX sh script — must stay BusyBox/ash compatible (OpenWrt, embedded boxes):
-// no bash, no [[ ]], no process substitution, no `ps -eo`, no `df -B1`.
+/// Collect limits for embedded boards: close the channel instead of stacking work.
+const COLLECT_LIMITS: ExecCaptureLimits = ExecCaptureLimits {
+    first_output: Some(Duration::from_secs(2)),
+    total: Some(Duration::from_secs(2)),
+    idle_after_output: Some(Duration::from_secs(1)),
+    abort_on_interactive_password: false,
+};
+
+// POSIX sh — BusyBox/ash compatible. One awk pass for meminfo; no sleep; no /proc globs.
 const HOST_STATS_SCRIPT: &str = r#"sh -s <<'TW_HOST_STATS_EOF'
-read_os_release() {
-  if [ -f /etc/os-release ]; then
-    . /etc/os-release
-    TW_OS_NAME=${PRETTY_NAME:-${NAME:-Linux}}
-    TW_OS_VERSION=${VERSION_ID:-}
-  else
-    TW_OS_NAME=$(uname -s 2>/dev/null || echo Linux)
-    TW_OS_VERSION=
-  fi
-}
-
-meminfo_kb() {
-  printf '%s' "$1" | tr -d ' \t' | sed 's/[kK][bB]$//' | grep -E '^[0-9]+$' || echo 0
-}
-
-calc_cpu_usage() {
-  read -r _ user nice system idle iowait irq softirq steal rest < /proc/stat
-  idle1=$((idle + iowait))
-  total1=$((user + nice + system + idle + iowait + irq + softirq + steal))
-  sleep 0.2 2>/dev/null || sleep 1
-  read -r _ user nice system idle iowait irq softirq steal rest < /proc/stat
-  idle2=$((idle + iowait))
-  total2=$((user + nice + system + idle + iowait + irq + softirq + steal))
-  dt=$((total2 - total1))
-  didle=$((idle2 - idle1))
-  if [ "$dt" -le 0 ]; then
-    echo 0
-    return
-  fi
-  awk "BEGIN { printf \"%.1f\", (100.0 * ($dt - $didle) / $dt) }"
-}
-
-read_meminfo() {
-  mem_total=0
-  mem_avail=0
-  mem_free=0
-  swap_total=0
-  swap_free=0
-  while IFS=: read -r key value; do
-    key=$(echo "$key" | tr -d ' ')
-    value=$(meminfo_kb "$value")
-    case "$key" in
-      MemTotal) mem_total=$value ;;
-      MemAvailable) mem_avail=$value ;;
-      MemFree) mem_free=$value ;;
-      SwapTotal) swap_total=$value ;;
-      SwapFree) swap_free=$value ;;
-    esac
-  done < /proc/meminfo
-  if [ "$mem_avail" -eq 0 ] && [ "$mem_free" -gt 0 ]; then
-    mem_avail=$mem_free
-  fi
-  mem_used=$((mem_total - mem_avail))
-  if [ "$mem_used" -lt 0 ]; then mem_used=0; fi
-  swap_used=$((swap_total - swap_free))
-  if [ "$swap_used" -lt 0 ]; then swap_used=0; fi
-}
-
-read_loadavg() {
-  read -r load1 load5 load15 _ < /proc/loadavg
-}
-
 json_escape() {
   printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
 }
 
-read_os_release
+if [ -f /etc/os-release ]; then
+  . /etc/os-release
+  TW_OS_NAME=${PRETTY_NAME:-${NAME:-Linux}}
+  TW_OS_VERSION=${VERSION_ID:-}
+else
+  TW_OS_NAME=$(uname -s 2>/dev/null || echo Linux)
+  TW_OS_VERSION=
+fi
+
 TW_HOSTNAME=$(hostname 2>/dev/null || cat /proc/sys/kernel/hostname 2>/dev/null || echo unknown)
 TW_KERNEL=$(uname -r 2>/dev/null || echo unknown)
 TW_ARCH=$(uname -m 2>/dev/null || echo unknown)
 TW_TZ=$(date +%Z 2>/dev/null || echo unknown)
-TW_CPU_USAGE=$(calc_cpu_usage)
-TW_CPU_USAGE=${TW_CPU_USAGE:-0}
 TW_CPU_CORES=$(nproc 2>/dev/null || grep -c '^processor' /proc/cpuinfo 2>/dev/null || echo 1)
 TW_CPU_CORES=${TW_CPU_CORES:-1}
-read_meminfo
-read_loadavg
-TW_UPTIME=$(awk '{printf "%d", $1}' /proc/uptime 2>/dev/null || echo 0)
-TW_PROCS=$(ls -d /proc/[0-9]* 2>/dev/null | wc -l | tr -d ' ')
-TW_PROCS=${TW_PROCS:-0}
+
+eval $(awk '
+/^MemTotal:/ { printf "mem_total=%d\n", $2+0 }
+/^MemAvailable:/ { printf "mem_avail=%d\n", $2+0 }
+/^MemFree:/ { printf "mem_free=%d\n", $2+0 }
+/^SwapTotal:/ { printf "swap_total=%d\n", $2+0 }
+/^SwapFree:/ { printf "swap_free=%d\n", $2+0 }
+' /proc/meminfo 2>/dev/null)
+mem_total=${mem_total:-0}
+mem_avail=${mem_avail:-0}
+mem_free=${mem_free:-0}
+swap_total=${swap_total:-0}
+swap_free=${swap_free:-0}
+if [ "$mem_avail" -eq 0 ] && [ "$mem_free" -gt 0 ]; then mem_avail=$mem_free; fi
+mem_used=$((mem_total - mem_avail))
+if [ "$mem_used" -lt 0 ]; then mem_used=0; fi
+swap_used=$((swap_total - swap_free))
+if [ "$swap_used" -lt 0 ]; then swap_used=0; fi
+
+read -r load1 load5 load15 _ < /proc/loadavg
+load1=${load1:-0}
+load5=${load5:-0}
+load15=${load15:-0}
+# One-shot /proc/stat — host applies delta vs previous poll (no sleep on the board).
+eval $(awk '/^cpu / {
+  idle=$5+$6
+  total=0
+  for (i=2; i<=NF; i++) total+=$i
+  printf "cpu_idle=%d\ncpu_total=%d\n", idle+0, total+0
+  exit
+}' /proc/stat 2>/dev/null)
+cpu_idle=${cpu_idle:-0}
+cpu_total=${cpu_total:-0}
+TW_CPU_USAGE=0
+TW_UPTIME=$(awk '{printf "%d", $1+0}' /proc/uptime 2>/dev/null || echo 0)
+TW_PROCS=$(ps -o pid= 2>/dev/null | wc -l | tr -d ' ')
+if [ -z "$TW_PROCS" ] || [ "$TW_PROCS" -eq 0 ]; then
+  TW_PROCS=$(ps 2>/dev/null | wc -l | tr -d ' ')
+  TW_PROCS=${TW_PROCS:-0}
+  if [ "$TW_PROCS" -gt 0 ]; then TW_PROCS=$((TW_PROCS - 1)); fi
+fi
 
 printf '{'
 printf '"hostname":"%s",' "$(json_escape "$TW_HOSTNAME")"
@@ -104,6 +92,8 @@ printf '"arch":"%s",' "$(json_escape "$TW_ARCH")"
 printf '"timezone":"%s",' "$(json_escape "$TW_TZ")"
 printf '"cpu_usage_percent":%s,' "$TW_CPU_USAGE"
 printf '"cpu_core_count":%s,' "$TW_CPU_CORES"
+printf '"cpu_idle_jiffies":%s,' "$cpu_idle"
+printf '"cpu_total_jiffies":%s,' "$cpu_total"
 printf '"memory_total_bytes":%s,' "$((mem_total * 1024))"
 printf '"memory_used_bytes":%s,' "$((mem_used * 1024))"
 printf '"swap_total_bytes":%s,' "$((swap_total * 1024))"
@@ -158,19 +148,17 @@ printf '"disks":['
 printf '],'
 
 printf '"networks":['
-awk 'NR>2 {print}' /proc/net/dev 2>/dev/null | {
-  first=1
-  while IFS= read -r line; do
-    iface=$(echo "$line" | awk '{print $1}' | tr -d ':')
-    [ "$iface" = "lo" ] && continue
-    rx=$(echo "$line" | awk '{print $2}')
-    tx=$(echo "$line" | awk '{print $10}')
-    [ -z "$rx" ] && continue
-    if [ "$first" -eq 0 ]; then printf ','; fi
-    printf '{"name":"%s","rx_bytes":%s,"tx_bytes":%s}' "$(json_escape "$iface")" "$rx" "$tx"
-    first=0
-  done
+awk '
+NR > 2 {
+  iface=$1
+  sub(/:$/, "", iface)
+  if (iface == "lo") next
+  rx=$2+0
+  tx=$10+0
+  if (n++) printf ","
+  printf "{\"name\":\"%s\",\"rx_bytes\":%s,\"tx_bytes\":%s}", iface, rx, tx
 }
+' /proc/net/dev 2>/dev/null
 printf '],'
 
 TW_DISK_READ_BYTES=0
@@ -190,10 +178,43 @@ while read -r major minor name rio rmerge rsect ruse wio wmerge wsect rest; do
 done < /proc/diskstats 2>/dev/null
 
 printf '"disk_io":{"read_bytes":%s,"write_bytes":%s},' "$TW_DISK_READ_BYTES" "$TW_DISK_WRITE_BYTES"
-
 printf '"sampled_at":%s' "$(($(date +%s)*1000))"
 printf '}\n'
 TW_HOST_STATS_EOF"#;
+
+#[cfg(test)]
+mod script_tests {
+    use super::HOST_STATS_SCRIPT;
+
+    #[test]
+    fn host_stats_script_stays_light_for_embedded_boards() {
+        assert!(
+            !HOST_STATS_SCRIPT.contains("sleep 0.2"),
+            "must not hold the SSH channel on sleep for CPU sampling"
+        );
+        assert!(
+            !HOST_STATS_SCRIPT.contains("ls -d /proc/[0-9]")
+                && !HOST_STATS_SCRIPT.contains("ls -d /proc/[0-9]*"),
+            "must not expand /proc pid globs through ls"
+        );
+        assert!(
+            !HOST_STATS_SCRIPT.contains("meminfo_kb"),
+            "must not fork tr|sed|grep per meminfo line"
+        );
+        assert!(
+            HOST_STATS_SCRIPT.contains("awk") && HOST_STATS_SCRIPT.contains("/proc/meminfo"),
+            "memory should be read with awk in one pass"
+        );
+        assert!(
+            HOST_STATS_SCRIPT.contains("/proc/stat"),
+            "CPU must come from /proc/stat jiffies, not loadavg"
+        );
+        assert!(
+            !HOST_STATS_SCRIPT.contains("100.0*l/c") && !HOST_STATS_SCRIPT.contains("100.0 * l / c"),
+            "must not estimate CPU% as loadavg/cores"
+        );
+    }
+}
 
 fn extract_json_payload(stdout: &str) -> &str {
     let trimmed = stdout.trim();
@@ -208,10 +229,15 @@ fn extract_json_payload(stdout: &str) -> &str {
 pub async fn collect(
     handle: Arc<Mutex<client::Handle<ClientHandler>>>,
 ) -> AppResult<HostStatsSnapshot> {
-    let stdout = exec_command(&handle, HOST_STATS_SCRIPT).await?;
+    let (stdout, _stderr, _code, timed_out) =
+        exec_command_capture_with_limits(&handle, HOST_STATS_SCRIPT, None, COLLECT_LIMITS).await?;
     let payload = extract_json_payload(&stdout);
     if payload.is_empty() {
-        return Err(AppError::msg("远程主机资源采集无输出"));
+        return Err(AppError::msg(if timed_out {
+            "远程主机资源采集超时"
+        } else {
+            "远程主机资源采集无输出"
+        }));
     }
 
     serde_json::from_str(payload).map_err(|err| {

@@ -314,6 +314,9 @@ export interface HostStatsSnapshot {
   timezone?: string | null;
   cpu_usage_percent: number;
   cpu_core_count: number;
+  /** Optional `/proc/stat` jiffies; Rust fills cpu_usage_percent from deltas. */
+  cpu_idle_jiffies?: number | null;
+  cpu_total_jiffies?: number | null;
   memory_total_bytes: number;
   memory_used_bytes: number;
   swap_total_bytes: number;

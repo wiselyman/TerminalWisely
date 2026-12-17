@@ -108,3 +108,15 @@ describe("externalRuntimeStatusKind", () => {
     ).toBe("login_needed");
   });
 });
+
+describe("runtimeStatusTitleKey", () => {
+  it("maps every status to a runtime status string key", async () => {
+    const { runtimeStatusTitleKey } = await import("./cursorRuntimeStatus");
+    expect(runtimeStatusTitleKey("ready")).toBe("aiEngineer.runtime.statusReady");
+    expect(runtimeStatusTitleKey("ready_fake")).toBe("aiEngineer.runtime.statusReady");
+    expect(runtimeStatusTitleKey("install_needed")).toBe("aiEngineer.runtime.statusInstallNeeded");
+    expect(runtimeStatusTitleKey("login_needed")).toBe("aiEngineer.runtime.statusLoginNeeded");
+    expect(runtimeStatusTitleKey("unknown")).toBe("aiEngineer.runtime.statusUnknown");
+    expect(runtimeStatusTitleKey("not_ready")).toBe("aiEngineer.runtime.statusUnknown");
+  });
+});

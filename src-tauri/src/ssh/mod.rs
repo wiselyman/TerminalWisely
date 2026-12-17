@@ -1,5 +1,6 @@
 pub mod client;
 pub mod http_proxy;
+pub mod port_forward;
 pub mod probe;
 pub mod scp_transfer;
 pub mod sftp;

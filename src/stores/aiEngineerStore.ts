@@ -1637,6 +1637,7 @@ export const useAiEngineerStore = create<AiEngineerState>((set, get) => ({
             ? { agent_runtime: normalizeAgentRuntime(update.agent_runtime) }
             : {}),
           ...(update.profiles != null ? { profiles: update.profiles } : {}),
+          ...(update.agent_bin_dirs != null ? { agent_bin_dirs: update.agent_bin_dirs } : {}),
         },
         ...(update.agent_runtime != null
           ? { agentRuntime: normalizeAgentRuntime(update.agent_runtime) }

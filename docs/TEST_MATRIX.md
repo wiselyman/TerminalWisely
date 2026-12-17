@@ -51,6 +51,7 @@
 | 语言入口文字标记（zh-CN/en） | — | Playwright `app-shell` / `settings-i18n`（语言标记与菜单无旗帜 SVG、切换时入口宽度与邻近图标位置稳定、Home 收起态保持） | smoke `ui.locale-labels`（中 / EN） | — | ✓ |
 | 主题切换（深色/浅色） | `appTheme` | Playwright `app-shell`（data-theme） | smoke `theme-switcher` | — | ✓ |
 | 应用设置 / 更新检查 | Rust updater | — | smoke | — | ✓ |
+| Home 设置页（Home 目录工具栏齿轮 → 同一 `Modal` 三页签：常规=下载目录+版本/更新；模型=AI 模型配置，与 AI 面板共用 `AiModelProfilesEditor`；Agent=检测 Cursor/Codex/Claude CLI，可为每个选安装目录、清除并重检；打开设置不启动 sidecar，进入 Agent 页签才探测） | `downloadSettingsStore.test`（页签状态）+ `agentBinDirs.test`（目录增删、行状态、probe `dir`）+ `cursorRuntimeStatus.test` + `modalChrome.test` / `chromeContract.test`（`Modal`+次级页签+嵌入编辑器，无内联样式/色值） | Rust `ai_engineer::secrets::tests`（`agent_bin_dirs` 归一化、旧设置兼容）；sidecar `test_runtime_probe`（覆盖目录优先、`bin` 子目录、坏目录回退、`dir` 预览、`/v1/runtime/config` 只更新目录）+ `test_api_surface_integration` | smoke | Playwright `settings-i18n`（Home 齿轮、模型页签、Agent 页签检测与选/清安装目录） | 真机 CLI 安装与原生选目录窗口 |
 | Toast / 状态栏传输进度 | `transferFormat.test` | — | smoke | — | ✓ |
 | Legacy workspace data cleanup (只删应用自有的退役工作区记录；保留 SSH/AI 密钥和用户配置；失败下次重试) | Rust `durable::tests::feature_cleanup` / `startup_feature_cleanup` | startup cleanup is best-effort | smoke Home/Hosts-only | — | ✓ |
 | 功能五段（计划闸门） | — | — | smoke `process.feature-flow` | — | 计划缺旧行为、架构或设计时不改产品代码；不走 Codex 联合审查 |
@@ -118,6 +119,7 @@
 | MarkWisely 偏好、折叠侧栏迁移、内置主题、专注/打字机模式、拼写检查与安全自定义 CSS | `preferences.test`, `markWiselyPreferencesStore.test` | versioned localStorage + editor-scoped style registry + contenteditable spellcheck | smoke `markwisely.editor-preferences` | **✓** Home 主题隔离/键盘切换/模式持久化/光标居中/侧栏偏好迁移/自定义 CSS 范围/拼写检查开关 | **✓** macOS light/dark visual baselines |
 | MarkWisely 内置格式导出与可选 Pandoc 适配器 | `markdownImportExport/adapters.test`, `tauriExecutor.test`, existing export/PDF/path tests, Rust `markdown_conversion::tests` | HTML/PDF/DOCX/Markdown adapters + bounded/cancellable argument-array Pandoc import/export | smoke `markwisely.import-export-adapters` | **✓** Home DOCX import to a new Markdown document + Hosts HTML/PDF/DOCX export E2E; adapter failure/round-trip/cancel contracts; real local Pandoc DOCX import/HTML export | **✓** local macOS Pandoc 3.8.2 integration; CI without Pandoc skips the conditional live test |
 | Dock → 进程管理器浮窗 | — | — | smoke | **✓** `local-fs-actions` | ✓ |
+| Dock → 端口转发（`+` 出意图卡：接来 / 回连 / 代理；表内短标签；行内结果卡可复制地址；本机端口互斥；关窗不停，断开会话释放） | `portForwardRules` + `portForwardAddress` + `portForwardConflict` + Rust `port_forward` / `socks` | 当前 SSH 会话 `port_forward_start` / `stop` / `list` | — | **✓** `host-desktop` 点卡选 local 后启动见 `127.0.0.1:`；真机回连与两机抢端口未自动化 | ✓ |
 | Host 左树+右内容（列表/网格）；内容区文件夹单击选中、双击进入 | `localFsTree` + `openDirectory` + `resolveContentsPrimaryClickAction` | — | smoke | — | ✓ |
 | Host 树新建/拖移/剪贴板/多选 | `localFsOps` + Rust `fs_path_tests` | create/copy/move | smoke menu | — | ✓ |
 | 框选多选 + 路径段跳转 + 面板内传输进度；打开目录不把 cwd 加入选区（防误删整夹） | `localFsOps`（sanitize/marquee/breadcrumb） | — | smoke `hostfs.safe-select-delete` | **✓** `local-fs` breadcrumb | ✓ |
@@ -125,7 +127,9 @@
 | Host 树局部重载 | `localFsStore.reloadDirectory` | — | — | — | ✓ |
 | Host 树 pointer 拖移 | `localFsPointerMove` | — | smoke | — | ✓ |
 | Find in files（路径栏检索 → 文件列表） | — | — | smoke | **✓** | ✓ |
-| 任务管理器 (进程/kill) | `taskManagerColumns.test` | — | smoke | **✓** | ✓ |
+| 任务管理器 (进程/kill) | `taskManagerColumns.test` + `taskManagerStore` single-flight | — | smoke | **✓** | ✓ |
+| SSH 采集背压（主机状态/进程/端口单飞 + 超时 + 轻量脚本 + 自适应间隔） | `sshPollBackoff` + `hostStatsStore` single-flight + Rust `host_stats` / `process` script tests | — | — | — | ✓（真机低配板未自动化） |
+| 状态栏 CPU%（`/proc/stat` 差分，非 load÷核） | Rust `cpu_jiffies` + `host_stats_script_stays_light` | — | — | — | ✓ |
 | 发送到 AI Chat | — | — | smoke | — | ✓ |
 | 发送到其他服务器（多选 + 免密钥会话中继；目录 tar） | `localFsOps.resolveSendToPaths` + Rust `stream_transfer` tar cmds / `format_scp_failure` | — | — | — | ✓ |
 
@@ -210,6 +214,7 @@
 | Files / Workbench 树右键与深树导航（Files 菜单七组、空传输组无双分隔线；Workbench 树复用 `LocalFsContextMenu`；树头面包屑 + 两树 Collapse all 同用 `FoldVertical`） | `localFsContextMenuGroups` + `fileWiselyTreeMenu` | — | smoke i18n keys | `filewisely-workspace` 树右键 Rename/Delete + collapse-all；`local-fs` 既有 Files 菜单 | ✓ |
 | Workbench Markdown 嵌入无重复侧栏（保留 Workbench 目录树；嵌入态不渲染 MarkWiselySidebar / 侧栏开关；源码·菜单·大纲在右侧 `headerActions`） | `markWiselyEmbeddedChrome` | — | — | `filewisely-workspace` 控件同行且靠右；`home-local-terminal-chat` / `host-desktop` 无第二棵 Markdown 树 | ✓ |
 | Desktop Snap Layouts（五模板；固定分区盖 Dock；接缝可拖改比例；禁整窗拖缩放；填空其它已开应用） | `desktopSnapLayouts` + `desktopSnapSeams` + `desktopSnapLayoutsChrome` + `desktopSnapTile` | — | — | `host-desktop` Snap layouts place / fill / seam drag | ✓ |
+| 最大化应用页签式控件（标题 + 还原 + 关闭在左，最大化时无最小化，右侧只留系统按钮；Snap 菜单向右展开） | `desktopSnapLayoutsChrome` | — | — | `host-desktop` File Manager maximize chip | ✓ |
 
 ## 9. AI chat 可观测性
 

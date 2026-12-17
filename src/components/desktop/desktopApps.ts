@@ -3,6 +3,7 @@ import {
   HostBrowserIcon,
   LocalFilesIcon,
   FileWiselyIcon,
+  PortForwardIcon,
   TaskManagerIcon,
   TerminalAppIcon,
 } from "../WorkspaceToolIcons";
@@ -52,6 +53,12 @@ export const DESKTOP_APPS: {
     testId: "dock-app-ai-linux",
   },
   { id: "filewisely", icon: FileWiselyIcon, labelKey: "desktop.appFileWisely", testId: "dock-app-filewisely" },
+  {
+    id: "portforward",
+    icon: PortForwardIcon,
+    labelKey: "desktop.appPortForward",
+    testId: "dock-app-portforward",
+  },
 ];
 
 export function getDesktopAppsForTarget(target: DesktopTarget | null) {
@@ -64,6 +71,7 @@ export function getDesktopAppsForTarget(target: DesktopTarget | null) {
     }
     if (app.id === "aiLocal") return target?.kind === "local";
     if (app.id === "aiLinux") return isSshDesktopTarget(target);
+    if (app.id === "portforward") return isSshDesktopTarget(target);
     return true;
   });
 }
