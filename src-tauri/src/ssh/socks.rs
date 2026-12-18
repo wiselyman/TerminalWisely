@@ -287,7 +287,18 @@ mod tests {
         let err = bind_loopback(port).await.expect_err("port still held");
         assert!(err.to_string().contains(&format!("ERR_PORT_BUSY {port}")));
         drop(listener);
-        let again = bind_loopback(port).await.expect("port released");
+        // Some hosts (macOS CI) release the port a moment after drop.
+        let mut released = None;
+        for _ in 0..20 {
+            match bind_loopback(port).await {
+                Ok(l) => {
+                    released = Some(l);
+                    break;
+                }
+                Err(_) => tokio::time::sleep(std::time::Duration::from_millis(50)).await,
+            }
+        }
+        let again = released.expect("port released");
         assert_eq!(again.local_addr().unwrap().port(), port);
     }
 

@@ -3,10 +3,11 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const root = resolve(__dirname, "../..");
+// Windows checkouts use CRLF; the assertions below match LF source.
 const windowSource = readFileSync(
   resolve(root, "src/components/desktop/MarkWiselyWindow.tsx"),
   "utf8",
-);
+).replace(/\r\n/g, "\n");
 const css = readFileSync(
   resolve(root, "src/components/desktop/FileWiselyWindow.css"),
   "utf8",
