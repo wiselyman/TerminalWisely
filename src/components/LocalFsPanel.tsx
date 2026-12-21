@@ -17,6 +17,7 @@ import { useFindStore } from "../stores/findStore";
 import { useLocalFsStore } from "../stores/localFsStore";
 import { requestFileWiselyOpen } from "../lib/fileWiselyOpen";
 import { useDesktopStore } from "../stores/desktopStore";
+import { useDesktopShortcutStore } from "../stores/desktopShortcutStore";
 import { useTaskManagerStore } from "../stores/taskManagerStore";
 import { useSessionStore } from "../stores/sessionStore";
 import { useToastStore } from "../stores/toastStore";
@@ -205,6 +206,14 @@ export function LocalFsPanel({
   useEffect(() => {
     if (!addressEditing && contentsPath) setAddressPath(contentsPath);
   }, [contentsPath, addressEditing]);
+
+  const pendingFolder = useDesktopShortcutStore((state) => state.pendingOpen);
+  useEffect(() => {
+    const targetKey = `ssh:${sessionId}`;
+    if (!pendingFolder || pendingFolder.targetKey !== targetKey) return;
+    const path = useDesktopShortcutStore.getState().consumeOpenFolder(targetKey);
+    if (path) void useLocalFsStore.getState().openDirectory(path);
+  }, [pendingFolder, sessionId]);
 
   useEffect(() => {
     if (activeTab === "find") {
@@ -600,6 +609,12 @@ export function LocalFsPanel({
         pathKind === "directory"
           ? () => {
               handleViewSize(entry.path);
+            }
+          : undefined,
+      onAddToDesktop:
+        pathKind === "directory"
+          ? () => {
+              useDesktopShortcutStore.getState().addShortcut(`ssh:${sessionId}`, entry.path, entry.name);
             }
           : undefined,
       onNewFile:

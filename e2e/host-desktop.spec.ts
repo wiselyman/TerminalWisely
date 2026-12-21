@@ -1639,4 +1639,37 @@ test.describe("Host desktop mode", () => {
     await expect(files).toHaveAttribute("data-snapped", "false");
     await expect(page.getByTestId("desktop-snap-layouts")).toHaveCount(0);
   });
+
+  test("an SSH folder shortcut stays on that host desktop and opens Files", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openSshTab();
+    await page.getByTestId("local-fs-tool").click();
+    await page.getByTestId("dock-app-files").click();
+    const panel = page.getByTestId("host-file-manager-panel");
+    await panel.locator('.local-fs-row[data-path="/home/e2e/logs"]').click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Add to Desktop" }).click();
+    await page.getByTestId("host-file-manager-close").click();
+
+    const shortcut = page.getByTestId("desktop-shortcut").filter({ hasText: "logs" });
+    await expect(shortcut).toBeVisible();
+
+    await api.openHome();
+    await expect(page.getByTestId("desktop-shortcut")).toHaveCount(0);
+
+    await api.openSshTab();
+    if (!(await page.getByTestId("host-desktop-panel").isVisible())) {
+      await page.getByTestId("local-fs-tool").click();
+    }
+    await expect(page.getByTestId("host-desktop-panel")).toBeVisible();
+    await expect(shortcut).toBeVisible();
+    await shortcut.click();
+    await expect(page.getByTestId("host-file-manager-panel")).toBeVisible();
+    await expect(page.getByTestId("local-fs-path-breadcrumb")).toContainText("logs");
+
+    await page.getByTestId("host-file-manager-close").click();
+    await shortcut.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Remove from Desktop" }).click();
+    await expect(page.getByTestId("desktop-shortcut")).toHaveCount(0);
+  });
 });

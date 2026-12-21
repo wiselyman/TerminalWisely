@@ -33,14 +33,25 @@ function saveShortcuts(byTarget: Record<string, DesktopShortcut[]>) {
 
 type DesktopShortcutState = {
   byTarget: Record<string, DesktopShortcut[]>;
+  pendingOpen: { targetKey: string; path: string } | null;
   shortcutsFor: (targetKey: string) => DesktopShortcut[];
   addShortcut: (targetKey: string, path: string, name: string) => void;
   removeShortcut: (targetKey: string, path: string) => void;
+  requestOpenFolder: (targetKey: string, path: string) => void;
+  consumeOpenFolder: (targetKey: string) => string | null;
 };
 
 export const useDesktopShortcutStore = create<DesktopShortcutState>((set, get) => ({
   byTarget: loadShortcuts(),
+  pendingOpen: null,
   shortcutsFor: (targetKey) => get().byTarget[targetKey] ?? [],
+  requestOpenFolder: (targetKey, path) => set({ pendingOpen: { targetKey, path } }),
+  consumeOpenFolder: (targetKey) => {
+    const pending = get().pendingOpen;
+    if (!pending || pending.targetKey !== targetKey) return null;
+    set({ pendingOpen: null });
+    return pending.path;
+  },
   addShortcut: (targetKey, path, name) => {
     const current = get().byTarget[targetKey] ?? [];
     if (current.some((item) => item.path === path)) return;

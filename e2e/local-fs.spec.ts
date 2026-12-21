@@ -302,4 +302,24 @@ test.describe("Local FS panel", () => {
     await page.getByTestId("dock-app-files").click();
     await expect(page.getByTestId("host-file-manager-panel")).toBeVisible();
   });
+
+  test("a local folder can be added to the desktop and opened from its shortcut", async ({ page }) => {
+    const api = await twE2e(page);
+    await api.openHome();
+    await api.openLocalDesktopFiles();
+    const panel = page.getByTestId("host-file-manager-panel");
+    await panel.locator('[data-path="/tmp/e2e-file.txt"]').click({ button: "right" });
+    await expect(page.getByRole("menuitem", { name: "Add to Desktop" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    await panel.locator('.local-fs-row[data-path="/tmp/e2e-dir"]').click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Add to Desktop" }).click();
+    await page.getByTestId("host-file-manager-close").click();
+
+    const shortcut = page.getByTestId("desktop-shortcut").filter({ hasText: "e2e-dir" });
+    await expect(shortcut).toBeVisible();
+    await shortcut.click();
+    await expect(page.getByTestId("host-file-manager-panel")).toBeVisible();
+    await expect(page.getByTestId("local-fs-path-breadcrumb")).toContainText("e2e-dir");
+  });
 });

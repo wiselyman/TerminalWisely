@@ -12,6 +12,7 @@ import {
   FolderArchive,
   FolderInput,
   FolderPlus,
+  Monitor,
   HardDrive,
   MessageSquare,
   Pencil,
@@ -77,6 +78,7 @@ type EntryMenuProps = {
   onNewFolder?: () => void;
   onViewSize?: () => void;
   onSendToChat?: () => void;
+  onAddToDesktop?: () => void;
 };
 
 type BackgroundMenuProps = {
@@ -305,6 +307,12 @@ export function LocalFsContextMenu(props: LocalFsContextMenuProps) {
         return props.onViewSize ? (
           <ContextMenuItem key={id} icon={HardDrive} onClick={() => run(props.onViewSize!)}>
             {t("terminal:viewSize")}
+          </ContextMenuItem>
+        ) : null;
+      case "addToDesktop":
+        return props.onAddToDesktop ? (
+          <ContextMenuItem key={id} icon={Monitor} onClick={() => run(props.onAddToDesktop!)}>
+            {t("localFs.addToDesktop")}
           </ContextMenuItem>
         ) : null;
     }

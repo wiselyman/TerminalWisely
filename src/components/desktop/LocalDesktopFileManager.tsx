@@ -6,6 +6,7 @@ import { formatAppError } from "../../lib/formatAppError";
 import { requestFileWiselyOpen } from "../../lib/fileWiselyOpen";
 import { useDesktopStore } from "../../stores/desktopStore";
 import { useLocalFsStore, LOCAL_FS_SESSION_ID } from "../../stores/localFsStore";
+import { useDesktopShortcutStore } from "../../stores/desktopShortcutStore";
 import { LocalFsTreeView } from "../LocalFsTreeView";
 import { LocalFsContentsView } from "../LocalFsContentsView";
 import { LocalFsPathBreadcrumb } from "../LocalFsPathBreadcrumb";
@@ -38,12 +39,17 @@ function readLastLocalDirectory(): string | null {
   catch { return null; }
 }
 
+function pendingLocalShortcutPath(): string | null {
+  const pending = useDesktopShortcutStore.getState().pendingOpen;
+  return pending?.targetKey === "local" ? pending.path : null;
+}
+
 export function LocalDesktopFileManager() {
   const { t } = useTranslation(["tools", "common"]);
   const launchApp = useDesktopStore((s) => s.launchApp);
   const fs = useLocalFsStore();
   const [roots, setRoots] = useState<string[]>([]);
-  const [path, setPath] = useState<string | null>(readLastLocalDirectory);
+  const [path, setPath] = useState<string | null>(() => pendingLocalShortcutPath() ?? readLastLocalDirectory());
   const [entries, setEntries] = useState<LocalFsEntry[]>([]);
   const [selected, setSelected] = useState<LocalFsEntry | null>(null);
   const [loading, setLoading] = useState(false);
@@ -63,10 +69,34 @@ export function LocalDesktopFileManager() {
   };
 
   useEffect(() => {
+    const pendingPath = pendingLocalShortcutPath();
+    if (pendingPath) {
+      try { localStorage.setItem(LAST_LOCAL_DIRECTORY_KEY, pendingPath); } catch { /* ignored */ }
+    }
     fs.activateSession(LOCAL_FS_SESSION_ID);
-  // Activate the local file tree when the Files window opens.
+    if (!pendingPath) return;
+    const next = useDesktopShortcutStore.getState().consumeOpenFolder("local");
+    if (!next) return;
+    setPath(next);
+    void fs.openDirectory(next);
+  // Activate the local file tree, then open a desktop shortcut if one is waiting.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const pendingFolder = useDesktopShortcutStore((state) => state.pendingOpen);
+  useEffect(() => {
+    if (!pendingFolder || pendingFolder.targetKey !== "local") return;
+    if (useLocalFsStore.getState().sessionId !== LOCAL_FS_SESSION_ID) {
+      fs.activateSession(LOCAL_FS_SESSION_ID);
+    }
+    const next = useDesktopShortcutStore.getState().consumeOpenFolder("local");
+    if (!next) return;
+    try { localStorage.setItem(LAST_LOCAL_DIRECTORY_KEY, next); } catch { /* ignored */ }
+    setPath(next);
+    void fs.openDirectory(next);
+  // Open a desktop shortcut after the local Files session is active.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingFolder, fs.sessionId]);
 
   useEffect(() => {
     if (!fs.contentsPath || fs.sessionId !== LOCAL_FS_SESSION_ID) return;
@@ -86,6 +116,8 @@ export function LocalDesktopFileManager() {
     setError(null);
     try {
       const result = await listLocalDirectory(directory);
+      const contentsPath = useLocalFsStore.getState().contentsPath;
+      if (contentsPath && contentsPath !== directory && contentsPath !== result.path) return;
       setPath(result.path);
       setEntries(result.entries);
       if (fs.sessionId === LOCAL_FS_SESSION_ID) void fs.reloadDirectory(result.path, { ensureExpanded: true });
@@ -106,7 +138,7 @@ export function LocalDesktopFileManager() {
       setRoots(available);
       const initial = readLastLocalDirectory() ?? available[0];
       if (initial) {
-        setPath(initial);
+        setPath((current) => current ?? initial);
       }
     }).catch((err) => {
       if (!cancelled) setError(formatAppError(err));
@@ -266,6 +298,9 @@ export function LocalDesktopFileManager() {
     onMove: () => runLocalMenuAction("move"),
     onNewFile: menu.entry.kind === "directory" ? () => runLocalMenuAction("newFile") : undefined,
     onNewFolder: menu.entry.kind === "directory" ? () => runLocalMenuAction("newFolder") : undefined,
+    onAddToDesktop: menu.entry.kind === "directory"
+      ? () => { useDesktopShortcutStore.getState().addShortcut("local", menu.entry.path, menu.entry.name); }
+      : undefined,
   } : {
     kind: "background",
     x: menu.x,

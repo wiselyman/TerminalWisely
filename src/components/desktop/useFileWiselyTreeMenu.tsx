@@ -24,6 +24,8 @@ import { canSendPathToChat, sendRemotePathToChat } from "../../lib/aiEngineer/se
 import { readRemoteFilePrefix } from "../../lib/previewRemoteBytes";
 import type { LocalFsEntry, PathSizeResult } from "../../types";
 import { useDesktopStore } from "../../stores/desktopStore";
+import { useDesktopShortcutStore } from "../../stores/desktopShortcutStore";
+import { desktopTargetKey } from "../../lib/desktopTarget";
 import { LOCAL_FS_SESSION_ID, useLocalFsStore } from "../../stores/localFsStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useToastStore } from "../../stores/toastStore";
@@ -274,6 +276,15 @@ export function useFileWiselyTreeMenu(options: {
                   remotePath: menu.entry.path,
                   remotePaths: [menu.entry.path],
                 });
+              }
+            : undefined,
+          onAddToDesktop: menu.entry.kind === "directory"
+            ? () => {
+                useDesktopShortcutStore.getState().addShortcut(
+                  desktopTargetKey(target),
+                  menu.entry.path,
+                  menu.entry.name,
+                );
               }
             : undefined,
           onPreview: menu.entry.kind === "file" ? () => onOpen(menu.entry.path) : undefined,
