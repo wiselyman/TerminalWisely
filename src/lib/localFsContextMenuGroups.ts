@@ -3,6 +3,7 @@ export type LocalFsEntryMenuGroupId =
   | "clipboard"
   | "create"
   | "transfer"
+  | "desktop"
   | "open"
   | "archive"
   | "mutate"
@@ -29,7 +30,8 @@ export type LocalFsEntryMenuItemId =
   | "rename"
   | "move"
   | "delete"
-  | "viewSize";
+  | "viewSize"
+  | "addToDesktop";
 
 export type LocalFsEntryMenuFlags = {
   pathKind: "file" | "directory";
@@ -52,6 +54,7 @@ const GROUP_ORDER: LocalFsEntryMenuGroupId[] = [
   "clipboard",
   "create",
   "transfer",
+  "desktop",
   "open",
   "archive",
   "mutate",
@@ -90,6 +93,8 @@ export function itemsForEntryMenuGroup(
       if (flags.hasSendToRemote) items.push("sendToRemote");
       return items;
     }
+    case "desktop":
+      return flags.pathKind === "directory" ? ["addToDesktop"] : [];
     case "open": {
       if (flags.pathKind !== "file") return [];
       const items: LocalFsEntryMenuItemId[] = [];

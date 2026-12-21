@@ -64,16 +64,19 @@ describe("visibleEntryMenuGroups", () => {
     ]);
   });
 
-  it("orders SSH directory groups as clipboard, create, transfer, archive, mutate, info", () => {
+  it("orders SSH directory groups as clipboard, create, transfer, desktop, archive, mutate, info", () => {
     const groups = visibleEntryMenuGroups(sshDirectoryFlags);
     expect(groups.map((group) => group.id)).toEqual([
       "clipboard",
       "create",
       "transfer",
+      "desktop",
       "archive",
       "mutate",
       "info",
     ]);
+    expect(itemsForEntryMenuGroup("desktop", sshDirectoryFlags)).toEqual(["addToDesktop"]);
+    expect(itemsForEntryMenuGroup("desktop", homeFileFlags)).toEqual([]);
     expect(itemsForEntryMenuGroup("transfer", sshDirectoryFlags)).toEqual([
       "download",
       "upload",
