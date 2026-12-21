@@ -228,6 +228,26 @@ test.describe("Local FS panel", () => {
       .toHaveAttribute("aria-sort", "ascending");
   });
 
+  test("each list header is one clickable cell with no dead gap between columns", async ({ page }) => {
+    const panel = page.getByTestId("host-file-manager-panel");
+    const kindCell = panel.getByTestId("local-fs-sort-kind").locator("..");
+    const cell = await kindCell.boundingBox();
+    expect(cell).not.toBeNull();
+    await page.mouse.click(cell!.x + cell!.width - 2, cell!.y + cell!.height - 2);
+    await expect(kindCell).toHaveAttribute("aria-sort", "ascending");
+
+    const boxes = [];
+    for (const field of ["name", "kind", "opened"]) {
+      const box = await panel.getByTestId(`local-fs-sort-${field}`).boundingBox();
+      expect(box).not.toBeNull();
+      boxes.push(box!);
+    }
+    for (let i = 1; i < boxes.length; i += 1) {
+      const gap = boxes[i].x - (boxes[i - 1].x + boxes[i - 1].width);
+      expect(gap).toBeLessThanOrEqual(1);
+    }
+  });
+
   test("file actions remain available from Desktop", async ({ page }) => {
     const panel = page.getByTestId("host-file-manager-panel");
     const row = panel.locator('[data-path="/var/log/app.log"]');

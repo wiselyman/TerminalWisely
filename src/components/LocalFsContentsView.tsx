@@ -126,7 +126,8 @@ export function LocalFsContentsView({
     return (
       <div role="columnheader" aria-sort={direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none"}>
         <button type="button" data-testid={`local-fs-sort-${field}`} aria-pressed={direction !== null} onClick={() => toggleSort(field)}>
-          {label}<span aria-hidden="true">{direction === "asc" ? " ▲" : direction === "desc" ? " ▼" : ""}</span>
+          <span>{label}</span>
+          <span aria-hidden="true">{direction === "asc" ? "▲" : direction === "desc" ? "▼" : ""}</span>
         </button>
       </div>
     );
@@ -425,7 +426,7 @@ export function LocalFsContentsView({
       onPointerDown={beginMarquee}
     >
       {marqueeEl}
-      <div className="local-fs-list-header" role="row">
+      <div className="local-fs-list-header is-sortable" role="row">
         <span className="local-fs-list-header-icon-spacer" aria-hidden="true" />
         {sortableHeader("name", t("localFs.colName"))}
         {sortableHeader("kind", t("localFs.colKind"))}

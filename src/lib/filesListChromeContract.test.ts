@@ -46,6 +46,22 @@ describe("Files list chrome: no spare Home row, Name header flush", () => {
     );
   });
 
+  it("makes each sortable header a full-width cell with a separator between columns", () => {
+    expect(contents).toContain('className="local-fs-list-header is-sortable"');
+    const button = rule(desktopCss, '.local-fs-list-header [role="columnheader"] > button');
+    expect(button).toContain("width: 100%");
+    expect(button).toContain("height: 100%");
+    expect(button).not.toContain("padding: 0;");
+    const separator = rule(
+      desktopCss,
+      '.local-fs-list-header [role="columnheader"] + [role="columnheader"]',
+    );
+    expect(separator).toContain("border-left: 1px solid var(--tw-border)");
+    const sortable = rule(filesCss, ".local-fs-list-header.is-sortable");
+    expect(sortable).toContain("padding-block: 0");
+    expect(sortable).toContain("align-items: stretch");
+  });
+
   it("keeps the split resizer from painting a white seam beside the Name header", () => {
     const resizer = rule(desktopCss, ".local-fs-split-resizer");
     expect(resizer).toMatch(/margin-left:\s*-/);
