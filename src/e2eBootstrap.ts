@@ -57,7 +57,8 @@ import type { HostStatsSnapshot, TabSession } from "./types";
 export interface TwE2eApi {
   openHome: () => void;
   openHomeDirectory: () => void;
-  openSshTab: () => void;
+  /** `sessionId` simulates a fresh connection to the same host (real ids differ per connect). */
+  openSshTab: (sessionId?: string) => void;
   openSecondSshTab: () => void;
   closeTab: (sessionId: string) => Promise<void>;
   setActiveTab: (sessionId: string) => void;
@@ -172,9 +173,9 @@ function mountSshTab(tab: TabSession) {
   });
 }
 
-function openSshTab() {
+function openSshTab(sessionId: string = E2E_SSH_SESSION_ID) {
   mountSshTab({
-    id: E2E_SSH_SESSION_ID,
+    id: sessionId,
     title: "e2e@127.0.0.1",
     kind: "ssh",
     active: true,
@@ -185,7 +186,7 @@ function openSshTab() {
     os_name: "Linux",
   });
   window.setTimeout(() => {
-    __e2eEmitTerminalOutput("Welcome e2e SSH session\r\ne2e@127.0.0.1:~$ ", E2E_SSH_SESSION_ID);
+    __e2eEmitTerminalOutput("Welcome e2e SSH session\r\ne2e@127.0.0.1:~$ ", sessionId);
   }, 150);
 }
 

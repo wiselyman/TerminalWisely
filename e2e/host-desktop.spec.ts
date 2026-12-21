@@ -1673,6 +1673,37 @@ test.describe("Host desktop mode", () => {
     await expect(page.getByTestId("desktop-shortcut")).toHaveCount(0);
   });
 
+  test("an SSH folder shortcut is still there after reconnecting to the same host, and not on another host", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openSshTab("e2e-ssh-session-first");
+    await page.getByTestId("local-fs-tool").click();
+    await page.getByTestId("dock-app-files").click();
+    const panel = page.getByTestId("host-file-manager-panel");
+    await panel.locator('.local-fs-row[data-path="/home/e2e/logs"]').click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Add to Desktop" }).click();
+    await page.getByTestId("host-file-manager-close").click();
+    const shortcut = page.getByTestId("desktop-shortcut").filter({ hasText: "logs" });
+    await expect(shortcut).toBeVisible();
+
+    // A real reconnect gets a brand-new session id for the same host.
+    await api.closeTab("e2e-ssh-session-first");
+    await api.openSshTab("e2e-ssh-session-second");
+    if (!(await page.getByTestId("host-desktop-panel").isVisible())) {
+      await page.getByTestId("local-fs-tool").click();
+    }
+    await expect(page.getByTestId("host-desktop-panel")).toBeVisible();
+    await expect(shortcut).toBeVisible();
+
+    // Another host keeps its own desktop.
+    await api.openSecondSshTab();
+    if (!(await page.getByTestId("host-desktop-panel").isVisible())) {
+      await page.getByTestId("local-fs-tool").click();
+    }
+    await expect(page.getByTestId("host-desktop-panel")).toBeVisible();
+    await expect(page.getByTestId("desktop-shortcut")).toHaveCount(0);
+  });
+
   test("Workbench steps through images in the same folder", async ({ page }) => {
     await gotoApp(page);
     const api = await twE2e(page);

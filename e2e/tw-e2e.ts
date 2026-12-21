@@ -21,9 +21,10 @@ function wrapApi(page: Page): TwE2eApi {
   return {
     openHome: () => call("openHome"),
     openHomeDirectory: () => call("openHomeDirectory"),
-    openSshTab: async () => {
-      await call("openSshTab");
-      await page.getByTestId("terminal-view").waitFor({ state: "visible", timeout: 15_000 });
+    openSshTab: async (sessionId) => {
+      await call("openSshTab", ...(sessionId ? [sessionId] : []));
+      // `.last()`: a just-closed tab's view can still be unmounting when a fresh session opens.
+      await page.getByTestId("terminal-view").last().waitFor({ state: "visible", timeout: 15_000 });
     },
     openSecondSshTab: () => call("openSecondSshTab"),
     closeTab: (sessionId) => call("closeTab", sessionId) as Promise<void>,

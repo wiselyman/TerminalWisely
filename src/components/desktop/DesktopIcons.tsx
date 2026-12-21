@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Folder } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { desktopTargetKey } from "../../lib/desktopTarget";
+import { useDesktopShortcutKey } from "../../lib/desktopShortcutKey";
 import { useDesktopShortcutStore } from "../../stores/desktopShortcutStore";
 import { useDesktopStore, type DesktopAppId } from "../../stores/desktopStore";
 import { getDesktopAppsForTarget } from "./desktopApps";
@@ -14,7 +14,7 @@ export function DesktopIcons() {
   const target = useDesktopStore((s) => s.target);
   const toggleDockApp = useDesktopStore((s) => s.toggleDockApp);
   const launchApp = useDesktopStore((s) => s.launchApp);
-  const targetKey = target ? desktopTargetKey(target) : null;
+  const targetKey = useDesktopShortcutKey(target);
   const shortcuts = useDesktopShortcutStore((s) => (targetKey ? s.byTarget[targetKey] ?? NO_SHORTCUTS : NO_SHORTCUTS));
   const [menu, setMenu] = useState<{ x: number; y: number; path: string } | null>(null);
 

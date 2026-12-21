@@ -25,7 +25,7 @@ import { readRemoteFilePrefix } from "../../lib/previewRemoteBytes";
 import type { LocalFsEntry, PathSizeResult } from "../../types";
 import { useDesktopStore } from "../../stores/desktopStore";
 import { useDesktopShortcutStore } from "../../stores/desktopShortcutStore";
-import { desktopTargetKey } from "../../lib/desktopTarget";
+import { currentDesktopShortcutKey } from "../../lib/desktopShortcutKey";
 import { LOCAL_FS_SESSION_ID, useLocalFsStore } from "../../stores/localFsStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useToastStore } from "../../stores/toastStore";
@@ -281,7 +281,7 @@ export function useFileWiselyTreeMenu(options: {
           onAddToDesktop: menu.entry.kind === "directory"
             ? () => {
                 useDesktopShortcutStore.getState().addShortcut(
-                  desktopTargetKey(target),
+                  currentDesktopShortcutKey(target),
                   menu.entry.path,
                   menu.entry.name,
                 );
