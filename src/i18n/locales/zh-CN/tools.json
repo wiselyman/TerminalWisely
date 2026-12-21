@@ -703,6 +703,8 @@
   "fileWisely.waitingPreview": "正在等待预览数据…",
   "fileWisely.unsupportedPreview": "暂不支持预览此文件类型。",
   "fileWisely.closePreview": "关闭 {{name}}",
+  "fileWisely.previousImage": "上一张",
+  "fileWisely.nextImage": "下一张",
   "fileWisely.bookPrevious": "上一章",
   "fileWisely.bookNext": "下一章",
   "fileWisely.bookLocked": "这本书被锁住了。"

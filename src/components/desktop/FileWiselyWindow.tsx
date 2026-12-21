@@ -31,6 +31,7 @@ import { EditorWiselyWindow } from "./EditorWiselyWindow";
 import { MarkWiselyFilePicker } from "./MarkWiselyFilePicker";
 import { MarkWiselyWindow } from "./MarkWiselyWindow";
 import { FileWiselyDocumentPreview } from "./FileWiselyDocumentPreview";
+import { FileWiselyImageNav } from "./FileWiselyImageNav";
 import { FileWiselyKeptPreviews } from "./FileWiselyKeptPreviews";
 import { nextWarmPdfPaths } from "../../lib/fileWiselyOfficeKeep";
 import { closePreviewSession, previewByteCacheKey } from "../../lib/previewByteCache";
@@ -379,6 +380,21 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
     }
   }, [activeEditorPath, activePath, editorDocs, initialPreviewPath, key, markdownDocument?.path, markdownDocuments, view]);
 
+  const stepImage = async (path: string) => {
+    const targetKey = key;
+    const current = activePath;
+    const alreadyOpen = (previewTabsByTarget[targetKey] ?? []).some((tab) => tab.path === path);
+    if (!alreadyOpen && current) {
+      setPreviewTabsByTarget((tabs) => ({
+        ...tabs,
+        [targetKey]: (tabs[targetKey] ?? []).map((tab) => (
+          tab.path === current ? { ...tab, id: path, path } : tab
+        )),
+      }));
+    }
+    await openPath(path);
+  };
+
   const openPath = async (path: string) => {
     const targetKey = key;
     const openTarget = target;
@@ -596,6 +612,7 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
           {view === "welcome" ? <div className="filewisely-welcome" data-testid="filewisely-welcome"><MarkWiselyWindow target={target} sessionId={target.kind === "ssh" ? target.sessionId : undefined} hostKey={target.kind === "ssh" ? target.sessionId : "local"} embedded showTabs={false} onOpenFile={(path) => void openPath(path)} /></div> : null}
           {view === "editor" ? <EditorWiselyWindow target={target} embedded showTabs={false} /> : null}
           {view === "markdown" ? <MarkWiselyWindow target={target} sessionId={target.kind === "ssh" ? target.sessionId : undefined} hostKey={target.kind === "ssh" ? target.sessionId : "local"} embedded showTabs={false} onOpenFile={(path) => void openPath(path)} /> : null}
+          <FileWiselyImageNav target={target} path={view === "preview" ? activePath : null} onNavigate={(path) => void stepImage(path)}>
           <FileWiselyKeptPreviews
             paths={previewTabs.map((tab) => tab.path)}
             activePath={activePath}
@@ -613,6 +630,7 @@ export function FileWiselyWindow({ target }: { target: DesktopTarget }) {
               />
             )}
           />
+          </FileWiselyImageNav>
           {openingPdfPath ? (
             <div className="filewisely-pdf-opening-shell" data-testid="filewisely-pdf-opening-shell">
               <PdfOpeningStatus

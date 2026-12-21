@@ -143,6 +143,36 @@
   overflow: hidden;
 }
 
+.filewisely-image-nav {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.filewisely-image-nav-btn {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 48px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--tw-surface) 82%, transparent);
+  color: var(--tw-fg);
+  cursor: pointer;
+}
+
+.filewisely-image-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.filewisely-image-nav-btn.is-prev { left: 8px; }
+.filewisely-image-nav-btn.is-next { right: 8px; }
+
 .filewisely-content .filewisely-native-pdf,
 .filewisely-content .filewisely-image-preview,
 .filewisely-content .filewisely-reading-memory {

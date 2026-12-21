@@ -703,6 +703,8 @@
   "fileWisely.waitingPreview": "Waiting for preview data…",
   "fileWisely.unsupportedPreview": "This file type cannot be previewed.",
   "fileWisely.closePreview": "Close {{name}}",
+  "fileWisely.previousImage": "Previous image",
+  "fileWisely.nextImage": "Next image",
   "fileWisely.bookPrevious": "Previous chapter",
   "fileWisely.bookNext": "Next chapter",
   "fileWisely.bookLocked": "This book is locked."

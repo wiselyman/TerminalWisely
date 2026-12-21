@@ -1672,4 +1672,39 @@ test.describe("Host desktop mode", () => {
     await page.getByRole("menuitem", { name: "Remove from Desktop" }).click();
     await expect(page.getByTestId("desktop-shortcut")).toHaveCount(0);
   });
+
+  test("Workbench steps through images in the same folder", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openSshTab();
+    await api.seedRemotePath("/home/e2e/a.png");
+    await api.seedRemotePath("/home/e2e/b.png");
+    await page.getByTestId("local-fs-tool").click();
+    await page.getByTestId("dock-app-files").click();
+    const panel = page.getByTestId("host-file-manager-panel");
+    await panel.getByRole("button", { name: "Refresh" }).click();
+    await panel.locator('[data-path="/home/e2e/a.png"]').dblclick();
+    await expect(page.getByTestId("filewisely-image-preview")).toBeVisible();
+    await expect(page.getByTestId("filewisely-image-next")).toBeVisible();
+    await page.getByTestId("filewisely-image-next").click();
+    await expect(page.getByRole("tab", { name: "b.png", selected: true })).toBeVisible();
+    await expect(page.getByTestId("filewisely-image-preview")).toBeVisible();
+    await page.getByTestId("filewisely-image-prev").click();
+    await expect(page.getByRole("tab", { name: "a.png", selected: true })).toBeVisible();
+  });
+
+  test("Workbench hides image stepping when the folder has one image", async ({ page }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.openSshTab();
+    await api.seedRemotePath("/home/e2e/only.png");
+    await page.getByTestId("local-fs-tool").click();
+    await page.getByTestId("dock-app-files").click();
+    const panel = page.getByTestId("host-file-manager-panel");
+    await panel.getByRole("button", { name: "Refresh" }).click();
+    await panel.locator('[data-path="/home/e2e/only.png"]').dblclick();
+    await expect(page.getByTestId("filewisely-image-preview")).toBeVisible();
+    await expect(page.getByTestId("filewisely-image-prev")).toHaveCount(0);
+    await expect(page.getByTestId("filewisely-image-next")).toHaveCount(0);
+  });
 });
