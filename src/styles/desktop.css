@@ -3576,8 +3576,8 @@ body.local-fs-tree-moving .terminal-drop-overlay {
 .local-fs-list-header {
   flex-shrink: 0;
   display: grid;
-  grid-template-columns: 22px minmax(160px, 1fr) 100px 90px 90px 84px 150px;
-  min-width: 782px;
+  grid-template-columns: 22px minmax(160px, 1fr) minmax(120px, 180px) 180px;
+  min-width: 520px;
   gap: 10px;
   padding: 6px 12px;
   font-size: 0.72rem;
@@ -3620,7 +3620,7 @@ body.local-fs-tree-moving .terminal-drop-overlay {
 
 .local-fs-row {
   display: grid;
-  grid-template-columns: 22px minmax(160px, 1fr) 100px 90px 90px 84px 150px;
+  grid-template-columns: 22px minmax(160px, 1fr) minmax(120px, 180px) 180px;
   align-items: center;
   gap: 10px;
   width: 100%;
@@ -3636,7 +3636,7 @@ body.local-fs-tree-moving .terminal-drop-overlay {
   transition: background 0.12s ease;
   user-select: none;
   -webkit-user-select: none;
-  min-width: 782px;
+  min-width: 520px;
 }
 
 .local-fs-row > .local-fs-entry-icon {

@@ -14,12 +14,30 @@ describe("sortLocalFsEntries", () => {
   it.each([
     [{ field: "name", direction: "asc" }, ["folder", "alpha.txt", "tie.txt", "unknown.txt", "zeta.txt"]],
     [{ field: "name", direction: "desc" }, ["folder", "zeta.txt", "unknown.txt", "tie.txt", "alpha.txt"]],
-    [{ field: "size", direction: "asc" }, ["folder", "alpha.txt", "zeta.txt", "tie.txt", "unknown.txt"]],
-    [{ field: "size", direction: "desc" }, ["folder", "zeta.txt", "tie.txt", "alpha.txt", "unknown.txt"]],
-    [{ field: "modified", direction: "asc" }, ["folder", "alpha.txt", "zeta.txt", "tie.txt", "unknown.txt"]],
-    [{ field: "modified", direction: "desc" }, ["folder", "zeta.txt", "tie.txt", "alpha.txt", "unknown.txt"]],
   ] satisfies [LocalFsSort, string[]][]) ("sorts by %o", (sort, expected) => {
     expect(sortLocalFsEntries(entries, sort).map((entry) => entry.name)).toEqual(expected);
+  });
+
+  it("sorts opened dates newest first and keeps folders first", () => {
+    const opened = [
+      { name: "folder", path: "/folder", kind: "directory" as const, modified_ms: 1 },
+      { name: "older.txt", path: "/older.txt", kind: "file" as const, modified_ms: 10 },
+      { name: "newer.txt", path: "/newer.txt", kind: "file" as const, modified_ms: 30 },
+      { name: "undated.txt", path: "/undated.txt", kind: "file" as const },
+    ];
+    const openedMs = (entry: LocalFsEntry) => entry.modified_ms ?? null;
+    expect(sortLocalFsEntries(opened, { field: "opened", direction: "desc" }, openedMs).map((entry) => entry.name))
+      .toEqual(["folder", "newer.txt", "older.txt", "undated.txt"]);
+  });
+
+  it("sorts by kind label", () => {
+    const mixed: LocalFsEntry[] = [
+      { name: "b.txt", path: "/b.txt", kind: "file" },
+      { name: "a.pdf", path: "/a.pdf", kind: "file" },
+      { name: "folder", path: "/folder", kind: "directory" },
+    ];
+    expect(sortLocalFsEntries(mixed, { field: "kind", direction: "asc" }, undefined, "en").map((entry) => entry.name))
+      .toEqual(["folder", "a.pdf", "b.txt"]);
   });
 
   it("returns the original ordering when no sort is selected", () => {

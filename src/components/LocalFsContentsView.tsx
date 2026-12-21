@@ -19,28 +19,9 @@ import type { LocalFsEntry } from "../types";
 import { useLocalFsStore } from "../stores/localFsStore";
 import { LocalFsEntryIcon } from "./LocalFsIcons";
 import { sortLocalFsEntries, type LocalFsSort, type LocalFsSortField } from "../lib/localFsSort";
-
-function formatSize(sizeBytes: number | null | undefined) {
-  if (sizeBytes == null) return "—";
-  if (sizeBytes < 1024) return `${sizeBytes} B`;
-  if (sizeBytes < 1024 * 1024) return `${(sizeBytes / 1024).toFixed(1)} KB`;
-  if (sizeBytes < 1024 * 1024 * 1024)
-    return `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(sizeBytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
-}
-
-function formatModified(modifiedMs: number | null | undefined, locale: string) {
-  if (modifiedMs == null) return "—";
-  const date = new Date(modifiedMs);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat(locale, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
-}
+import { fileListKindLabel } from "../lib/fileListKind";
+import { displayOpenedMs, formatOpenedDate, recordFileOpened } from "../lib/fileLastOpened";
+import { LOCAL_FS_SESSION_ID } from "../stores/localFsStore";
 
 const MARQUEE_THRESHOLD_PX = 4;
 
@@ -70,12 +51,11 @@ export function LocalFsContentsView({
   onLeaveSearch,
 }: Props) {
   const { t, i18n } = useTranslation("tools");
-  const dateLocale = i18n.language.startsWith("zh") ? "zh-CN" : "en-US";
   const moveCleanupRef = useRef<(() => void) | null>(null);
   const marqueeCleanupRef = useRef<(() => void) | null>(null);
   const contentsRef = useRef<HTMLDivElement | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
-  const [sort, setSort] = useState<LocalFsSort | null>(null);
+  const [sort, setSort] = useState<LocalFsSort>({ field: "opened", direction: "desc" });
   const [marquee, setMarquee] = useState<{
     left: number;
     top: number;
@@ -91,10 +71,17 @@ export function LocalFsContentsView({
     viewMode,
     selectedPaths,
     selectionAnchor,
+    sessionId,
     setSelectedPath,
     setSelectedPaths,
     openDirectory,
   } = useLocalFsStore();
+  const openedTargetKey = sessionId === LOCAL_FS_SESSION_ID
+    ? "local"
+    : sessionId
+      ? `ssh:${sessionId}`
+      : null;
+  const kindLocale = i18n.language;
 
   const selectedSet = useMemo(() => new Set(selectedPaths), [selectedPaths]);
   const searchMode = entriesOverride != null;
@@ -103,7 +90,15 @@ export function LocalFsContentsView({
     if (!contentsPath) return [];
     return childrenCache[contentsPath] ?? [];
   }, [childrenCache, contentsPath, entriesOverride]);
-  const listEntries = useMemo(() => sortLocalFsEntries(entries, sort), [entries, sort]);
+  const listEntries = useMemo(
+    () => sortLocalFsEntries(
+      entries,
+      sort,
+      (entry) => (openedTargetKey ? displayOpenedMs(openedTargetKey, entry) : entry.modified_ms ?? null),
+      kindLocale,
+    ),
+    [entries, sort, openedTargetKey, kindLocale],
+  );
   const orderedPaths = useMemo(() => (viewMode === "list" ? listEntries : entries).map((e) => e.path), [entries, listEntries, viewMode]);
   const isLoading =
     loadingOverride ??
@@ -115,7 +110,10 @@ export function LocalFsContentsView({
     void openDirectory(path);
   };
 
-  useEffect(() => setSort(null), [contentsPath]);
+  useEffect(() => {
+    setSort({ field: "opened", direction: "desc" });
+    if (contentsPath && openedTargetKey) recordFileOpened(openedTargetKey, contentsPath, Date.now());
+  }, [contentsPath, openedTargetKey]);
 
   const toggleSort = (field: LocalFsSortField) => {
     setSort((current) => current?.field === field
@@ -430,11 +428,8 @@ export function LocalFsContentsView({
       <div className="local-fs-list-header" role="row">
         <span className="local-fs-list-header-icon-spacer" aria-hidden="true" />
         {sortableHeader("name", t("localFs.colName"))}
-        <div role="columnheader">{t("localFs.colPermissions")}</div>
-        <div role="columnheader">{t("localFs.colOwner")}</div>
-        <div role="columnheader">{t("localFs.colGroup")}</div>
-        {sortableHeader("size", t("localFs.colSize"))}
-        {sortableHeader("modified", t("localFs.colModified"))}
+        {sortableHeader("kind", t("localFs.colKind"))}
+        {sortableHeader("opened", t("localFs.colOpened"))}
       </div>
       <div className="local-fs-list">
         {listEntries.map((entry) => {
@@ -452,7 +447,8 @@ export function LocalFsContentsView({
               onContextMenu={(e) => onItemContextMenu(e, entry)}
               onPointerDown={(e) => beginMove(e, entry)}
               onClick={(e) => selectEntry(e, entry)}
-              onDoubleClick={() => {
+                onDoubleClick={() => {
+                if (openedTargetKey) recordFileOpened(openedTargetKey, entry.path, Date.now());
                 if (isDir) {
                   openDir(entry.path);
                   return;
@@ -464,14 +460,12 @@ export function LocalFsContentsView({
               <span className="local-fs-row-name" title={entry.path}>
                 {entry.name}
               </span>
-              <span className="local-fs-row-meta">{entry.permissions ?? "—"}</span>
-              <span className="local-fs-row-meta">{entry.owner ?? "—"}</span>
-              <span className="local-fs-row-meta">{entry.group ?? "—"}</span>
-              <span className="local-fs-row-size">
-                {isDir ? "—" : formatSize(entry.size_bytes)}
-              </span>
+              <span className="local-fs-row-meta">{fileListKindLabel(entry, kindLocale)}</span>
               <span className="local-fs-row-meta local-fs-row-modified">
-                {formatModified(entry.modified_ms, dateLocale)}
+                {formatOpenedDate(
+                  openedTargetKey ? displayOpenedMs(openedTargetKey, entry) : entry.modified_ms ?? null,
+                  kindLocale,
+                )}
               </span>
             </div>
           );

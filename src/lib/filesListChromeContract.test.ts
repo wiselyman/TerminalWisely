@@ -32,14 +32,17 @@ describe("Files list chrome: no spare Home row, Name header flush", () => {
     );
     const header = rule(desktopCss, ".local-fs-list-header");
     expect(header).toContain(
-      "grid-template-columns: 22px minmax(160px, 1fr) 100px 90px 90px 84px 150px",
+      "grid-template-columns: 22px minmax(160px, 1fr) minmax(120px, 180px) 180px",
     );
+    expect(contents).toContain("localFs.colKind");
+    expect(contents).toContain("localFs.colOpened");
+    expect(contents).not.toContain("localFs.colPermissions");
     expect(header).not.toMatch(/padding:[^;]*44px/);
     expect(header).toMatch(/padding:\s*6px\s+12px/);
 
     const row = rule(desktopCss, ".local-fs-row");
     expect(row).toContain(
-      "grid-template-columns: 22px minmax(160px, 1fr) 100px 90px 90px 84px 150px",
+      "grid-template-columns: 22px minmax(160px, 1fr) minmax(120px, 180px) 180px",
     );
   });
 

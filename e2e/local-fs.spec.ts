@@ -17,7 +17,7 @@ test.describe("Local FS panel", () => {
     await expect(panel).toBeVisible();
     await expect(panel.getByTestId("local-fs-tree")).toBeVisible();
     await expect(panel.getByTestId("local-fs-contents")).toBeVisible();
-    for (const column of ["Name", "Permissions", "Owner", "Group", "Size", "Modified"]) {
+    for (const column of ["Name", "Kind", "Date Last Opened"]) {
       await expect(panel.getByRole("columnheader", { name: column })).toBeVisible();
     }
 
@@ -179,36 +179,35 @@ test.describe("Local FS panel", () => {
 
   test("Linux file metadata stays in list view and icon view shows filenames only", async ({ page }) => {
     const panel = page.getByTestId("host-file-manager-panel");
-    await expect(panel.getByText("Permissions")).toBeVisible();
-    await expect(panel.getByText("Owner")).toBeVisible();
-    await expect(panel.getByText("Group")).toBeVisible();
-    await expect(panel.getByText("Modified")).toBeVisible();
+    await expect(panel.getByText("Kind")).toBeVisible();
+    await expect(panel.getByText("Date Last Opened")).toBeVisible();
+    await expect(panel.getByText("Permissions")).toHaveCount(0);
     const row = panel.locator('[data-path="/var/log/app.log"]');
-    const expectedModified = new Intl.DateTimeFormat("en-US", {
+    const expectedOpened = new Intl.DateTimeFormat("en-US", {
       year: "numeric",
       month: "short",
       day: "numeric",
       hour: "2-digit",
       minute: "2-digit",
     }).format(new Date(1_729_700_000_125));
-    await expect(row).toContainText("-rw-r-----");
-    await expect(row).toContainText("ubuntu");
-    await expect(row).toContainText("adm");
-    await expect(row).toContainText(expectedModified);
+    await expect(row).toContainText("Log");
+    await expect(row).toContainText(expectedOpened);
+    await expect(row).not.toContainText("-rw-r-----");
 
     await panel.getByRole("button", { name: "Icon view" }).click();
     const card = panel.locator('[data-path="/var/log/app.log"]');
     await expect(card).toContainText("app.log");
     await expect(card.locator(".local-fs-grid-meta")).toHaveCount(0);
-    await expect(card).not.toContainText("-rw-r-----");
-    await expect(card).not.toContainText("ubuntu");
-    await expect(card).not.toContainText("4.0 KB");
-    await expect(card).not.toContainText(expectedModified);
+    await expect(card).not.toContainText("Log");
+    await expect(card).not.toContainText(expectedOpened);
   });
 
-  test("file list sorts by name, size, and modified time when their headers are activated", async ({ page }) => {
+  test("file list sorts by name, kind, and last opened time when their headers are activated", async ({ page }) => {
     const panel = page.getByTestId("host-file-manager-panel");
     const rows = panel.locator(".local-fs-row-name");
+
+    await expect(panel.getByTestId("local-fs-sort-opened").locator(".."))
+      .toHaveAttribute("aria-sort", "descending");
 
     await panel.getByTestId("local-fs-sort-name").click();
     await expect(panel.getByTestId("local-fs-sort-name").locator(".."))
@@ -217,15 +216,16 @@ test.describe("Local FS panel", () => {
     await panel.getByTestId("local-fs-sort-name").click();
     await expect(rows).toHaveText(["logs", "guide.md", "app.log"]);
 
-    await panel.getByTestId("local-fs-sort-size").click();
-    await expect(rows).toHaveText(["logs", "guide.md", "app.log"]);
-    await panel.getByTestId("local-fs-sort-size").click();
-    await expect(rows).toHaveText(["logs", "app.log", "guide.md"]);
-
-    await panel.getByTestId("local-fs-sort-modified").click();
-    await expect(panel.getByTestId("local-fs-sort-modified").locator(".."))
+    await panel.getByTestId("local-fs-sort-kind").click();
+    await expect(panel.getByTestId("local-fs-sort-kind").locator(".."))
       .toHaveAttribute("aria-sort", "ascending");
-    await expect(rows).toHaveText(["logs", "app.log", "guide.md"]);
+    await panel.getByTestId("local-fs-sort-kind").click();
+    await expect(panel.getByTestId("local-fs-sort-kind").locator(".."))
+      .toHaveAttribute("aria-sort", "descending");
+
+    await panel.getByTestId("local-fs-sort-opened").click();
+    await expect(panel.getByTestId("local-fs-sort-opened").locator(".."))
+      .toHaveAttribute("aria-sort", "ascending");
   });
 
   test("file actions remain available from Desktop", async ({ page }) => {
