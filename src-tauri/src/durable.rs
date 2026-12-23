@@ -7,7 +7,9 @@ use std::sync::OnceLock;
 
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
-use crate::secrets::{FileVault, KeyringSecretStore, SecretStore, DB_KEYCHAIN_SERVICE};
+use crate::secrets::{
+    FileVault, KeyringSecretStore, SecretStore, DB_KEYCHAIN_SERVICE, SSH_KEYCHAIN_SERVICE,
+};
 
 const IDENTIFIER: &str = "com.wangyunfei.terminalwisely";
 const NOTICE_FILE: &str = "catalog-restore-notice.json";
@@ -459,13 +461,21 @@ fn persist_notice(roots: &CatalogRoots, names: &[String]) -> Result<(), String> 
     atomic_write(&path, &bytes)
 }
 
+pub const VAULT_RESET_NOTICE: &str = "vault-reset";
+
 pub fn take_notice(roots: &CatalogRoots) -> Vec<String> {
     let path = roots.primary.join(NOTICE_FILE);
-    let names = read_value(&path)
+    let mut names = read_value(&path)
         .and_then(|value| serde_json::from_value::<Vec<String>>(value).ok())
         .unwrap_or_default();
     if !names.is_empty() {
         let _ = atomic_write(&path, b"[]");
+    }
+    let vault_reset = FileVault::open(&roots.primary, SSH_KEYCHAIN_SERVICE)
+        .and_then(|vault| vault.take_reset())
+        .unwrap_or(false);
+    if vault_reset {
+        names.push(VAULT_RESET_NOTICE.to_string());
     }
     names
 }
@@ -584,6 +594,20 @@ mod tests {
             primary: root.join("primary"),
             mirror: root.join("mirror"),
         }
+    }
+
+    #[test]
+    fn take_notice_reports_a_reset_vault_once() {
+        let roots = temp_roots("vault-reset");
+        let sealed_dir = roots.primary.parent().unwrap().join("sealed");
+        FileVault::open(&sealed_dir, SSH_KEYCHAIN_SERVICE).unwrap().put("host", "old").unwrap();
+        fs::create_dir_all(&roots.primary).unwrap();
+        fs::write(roots.primary.join("vault.key"), [9u8; 32]).unwrap();
+        fs::copy(sealed_dir.join("vault.bin"), roots.primary.join("vault.bin")).unwrap();
+
+        assert!(take_notice(&roots).contains(&VAULT_RESET_NOTICE.to_string()));
+        assert!(!take_notice(&roots).contains(&VAULT_RESET_NOTICE.to_string()));
+        let _ = fs::remove_dir_all(roots.primary.parent().unwrap());
     }
 
     #[test]

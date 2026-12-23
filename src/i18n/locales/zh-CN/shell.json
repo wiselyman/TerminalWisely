@@ -29,6 +29,7 @@
   "homeDirectoryLoading": "正在加载已保存主机…",
   "catalogRestored": "已从备份恢复：{{files}}",
   "catalogCleanupIncomplete": "部分已移除功能数据未能清理，将在下次启动重试：{{items}}",
+  "secretVaultReset": "已保存的密码无法读取，已改为新的密码库；原文件已保留。连接已保存的主机时请重新输入密码。",
   "toolRailAria": "工作区工具",
   "toolNeedTab": "请先打开一个终端页签",
   "toastCannotSendSameSession": "不能发送到同一个 SSH 会话",

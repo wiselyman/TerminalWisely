@@ -142,6 +142,46 @@ mod tests {
         assert_eq!(legacy.hits.load(std::sync::atomic::Ordering::SeqCst), hits);
         let _ = std::fs::remove_dir_all(dir);
     }
+
+    #[test]
+    fn unreadable_vault_is_kept_aside_and_a_fresh_one_opens() {
+        let sealed_dir = std::env::temp_dir().join(format!("tw-vault-src-{}", uuid::Uuid::new_v4()));
+        FileVault::open(&sealed_dir, "ssh").unwrap().put("host", "old-secret").unwrap();
+        let sealed = std::fs::read(sealed_dir.join("vault.bin")).unwrap();
+
+        let dir = std::env::temp_dir().join(format!("tw-vault-reset-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("vault.key"), [7u8; 32]).unwrap();
+        std::fs::write(dir.join("vault.bin"), &sealed).unwrap();
+
+        let vault = FileVault::open(&dir, "ssh").unwrap();
+        assert!(vault.get("host").unwrap().is_none());
+        assert!(vault.take_reset().unwrap());
+        assert!(!vault.take_reset().unwrap());
+
+        let kept: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with("vault.bin.unreadable-"))
+            .collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(std::fs::read(kept[0].path()).unwrap(), sealed);
+
+        vault.put("host", "new-secret").unwrap();
+        assert_eq!(vault.get("host").unwrap().as_deref(), Some("new-secret"));
+        assert!(dir.join("vault.bin").is_file());
+
+        let _ = std::fs::remove_dir_all(sealed_dir);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn readable_vault_reports_no_reset() {
+        let dir = std::env::temp_dir().join(format!("tw-vault-ok-{}", uuid::Uuid::new_v4()));
+        FileVault::open(&dir, "ssh").unwrap().put("host", "secret").unwrap();
+        assert!(!FileVault::open(&dir, "ssh").unwrap().take_reset().unwrap());
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
 
 impl Default for KeyringSecretStore {
@@ -178,6 +218,7 @@ struct VaultMemory {
     key: [u8; 32],
     entries: BTreeMap<String, BTreeMap<String, String>>,
     bin_path: PathBuf,
+    reset: bool,
 }
 
 struct VaultSlot {
@@ -209,6 +250,12 @@ impl FileVault {
         });
         open.insert(dir, slot.clone());
         Ok(Self { slot, service })
+    }
+
+    /// True once after an unreadable vault file was set aside and an empty vault started.
+    pub fn take_reset(&self) -> Result<bool, String> {
+        let mut memory = self.slot.memory.lock().map_err(|err| err.to_string())?;
+        Ok(std::mem::take(&mut memory.reset))
     }
 
     pub fn clear_service(&self) -> Result<(), String> {
@@ -292,13 +339,41 @@ fn load_or_create(dir: &Path) -> Result<VaultMemory, String> {
         write_private(&key_path, &key)?;
         key
     };
+    let mut reset = false;
     let entries = if bin_path.is_file() {
         let bytes = fs::read(&bin_path).map_err(|err| err.to_string())?;
-        open_sealed(&key, &bytes)?
+        match open_sealed(&key, &bytes) {
+            Ok(entries) => entries,
+            Err(_) => {
+                set_aside_unreadable(&bin_path)?;
+                reset = true;
+                BTreeMap::new()
+            }
+        }
     } else {
         BTreeMap::new()
     };
-    Ok(VaultMemory { key, entries, bin_path })
+    Ok(VaultMemory {
+        key,
+        entries,
+        bin_path,
+        reset,
+    })
+}
+
+/// Keeps the bytes for manual recovery; the vault then starts empty instead of failing every open.
+fn set_aside_unreadable(bin_path: &Path) -> Result<(), String> {
+    let millis = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis())
+        .unwrap_or_default();
+    let mut aside = bin_path.with_file_name(format!("vault.bin.unreadable-{millis}"));
+    let mut n = 1;
+    while aside.exists() {
+        aside = bin_path.with_file_name(format!("vault.bin.unreadable-{millis}-{n}"));
+        n += 1;
+    }
+    fs::rename(bin_path, &aside).map_err(|err| err.to_string())
 }
 
 fn seal(key: &[u8; 32], entries: &BTreeMap<String, BTreeMap<String, String>>) -> Result<Vec<u8>, String> {

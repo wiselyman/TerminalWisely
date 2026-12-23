@@ -134,6 +134,9 @@ function App() {
     void invoke<string[]>("take_catalog_restore_notice")
       .then((names) => {
         const notice = splitStartupNotice(names);
+        if (notice.vaultReset) {
+          pushToast(t("secretVaultReset"), false);
+        }
         if (notice.cleanupFailures.length > 0) {
           pushToast(t("catalogCleanupIncomplete", { items: notice.cleanupFailures.join(", ") }), false);
         }

@@ -11,6 +11,15 @@ describe("splitStartupNotice", () => {
     ).toEqual({
       restored: ["connections.json"],
       cleanupFailures: ["database keychain entry secret-1: locked"],
+      vaultReset: false,
+    });
+  });
+
+  it("reports a reset password vault instead of listing it as a restored file", () => {
+    expect(splitStartupNotice(["vault-reset", "connections.json"])).toEqual({
+      restored: ["connections.json"],
+      cleanupFailures: [],
+      vaultReset: true,
     });
   });
 });

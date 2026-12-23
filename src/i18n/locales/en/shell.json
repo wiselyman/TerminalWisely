@@ -29,6 +29,7 @@
   "homeDirectoryLoading": "Loading saved hosts…",
   "catalogRestored": "Restored from backup: {{files}}",
   "catalogCleanupIncomplete": "Some retired feature data could not be cleared and will be retried next launch: {{items}}",
+  "secretVaultReset": "Saved passwords could not be read, so a new password store was started; the old file was kept. Re-enter passwords when connecting to saved hosts.",
   "toolRailAria": "Workspace tools",
   "toolNeedTab": "Open a terminal tab first",
   "toastCannotSendSameSession": "Cannot send to the same SSH session",
