@@ -150,6 +150,24 @@ describe("maximized desktop fill", () => {
   });
 });
 
+describe("Home toasts", () => {
+  const homeCss = readFileSync(resolve(root, "src/styles/home.css"), "utf8");
+  const dialogsCss = readFileSync(resolve(root, "src/styles/dialogs.css"), "utf8");
+  const app = readFileSync(resolve(root, "src/App.tsx"), "utf8");
+
+  it("shows the status bar toasts on Home, above dialogs, in the bottom-right corner", () => {
+    expect(app).toMatch(/homeOpen \? \(\s*<div className="home-toasts">\s*<StatusBarToasts \/>/);
+    const holder = rule(homeCss, ".home-toasts");
+    expect(holder).toContain("position: fixed");
+    expect(holder).toMatch(/right: \d+px/);
+    expect(holder).toMatch(/bottom: \d+px/);
+    const zIndex = Number(holder.match(/z-index: (\d+)/)?.[1]);
+    const backdropZ = Number(rule(dialogsCss, ".modal-backdrop").match(/z-index: (\d+)/)?.[1]);
+    expect(zIndex).toBeGreaterThan(backdropZ);
+    expect(holder).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
+  });
+});
+
 describe("Home host directory chrome", () => {
   const homeCss = readFileSync(resolve(root, "src/styles/home.css"), "utf8");
   const homeDirectory = readFileSync(

@@ -15,6 +15,7 @@ test.describe("App shell & welcome", () => {
     await expect(page.locator(".sidebar-shell")).toBeHidden();
     await expect(page.locator(".host-stats-statusbar")).toHaveCount(0);
     await expect(page.locator(".app-shell")).not.toHaveClass(/has-host-stats-statusbar/);
+    await expect(page.locator(".home-toasts")).toHaveCount(1);
     await expect(page.getByTestId("home-directory-button")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("sidebar-view-hosts")).toHaveCount(0);
     await expect(page.getByTestId("sidebar-view-home")).toHaveCount(0);
@@ -26,6 +27,7 @@ test.describe("App shell & welcome", () => {
     await expect(page.locator(".sidebar-shell")).toBeHidden();
     await expect(page.locator(".host-stats-statusbar")).toBeVisible();
     await expect(page.locator(".app-shell")).toHaveClass(/has-host-stats-statusbar/);
+    await expect(page.locator(".home-toasts")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /收起侧栏|collapse sidebar/i })).toHaveCount(0);
     await expect(page.getByTestId("home-local-chat")).toHaveCount(0);
     await page.getByTestId("home-directory-button").click();

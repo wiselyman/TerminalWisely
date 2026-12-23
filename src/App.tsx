@@ -12,6 +12,7 @@ import { SudoPasswordModal } from "./components/SudoPasswordModal";
 import { SendToDialog } from "./components/SendToDialog";
 import { PreviewPanel } from "./components/PreviewPanel";
 import { HostStatsStatusBar } from "./components/hostStats/HostStatsStatusBar";
+import { StatusBarToasts } from "./components/StatusBarToasts";
 import { AiEngineerTool } from "./components/aiEngineer/AiEngineerTool";
 import { AiEngineerPanel } from "./components/aiEngineer/AiEngineerPanel";
 import { HomeWorkspace } from "./components/home/HomeWorkspace";
@@ -1389,13 +1390,15 @@ function App() {
           sessionTitle={desktopTarget.kind === "ssh" ? activeSessionTitle ?? undefined : "This computer"}
         />
       ) : null}
-      {!homeOpen ? (
-        activeTabId && !activeTabDisconnected ? (
-          <HostStatsStatusBar sessionId={activeTabId} />
-        ) : (
-          <HostStatsStatusBar sessionId={null} />
-        )
-      ) : null}
+      {homeOpen ? (
+        <div className="home-toasts">
+          <StatusBarToasts />
+        </div>
+      ) : activeTabId && !activeTabDisconnected ? (
+        <HostStatsStatusBar sessionId={activeTabId} />
+      ) : (
+        <HostStatsStatusBar sessionId={null} />
+      )}
     </div>
   );
 }

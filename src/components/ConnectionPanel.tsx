@@ -213,8 +213,9 @@ export function ConnectionPanel({
       return;
     }
 
+    let result: Awaited<ReturnType<typeof createSshSession>>;
     try {
-      const result = await createSshSession(
+      result = await createSshSession(
         {
           ...form,
           session_title: connectionName.trim() || null,
@@ -222,31 +223,40 @@ export function ConnectionPanel({
         cols,
         rows,
       );
-      if (result) {
-        const bookmarkName = connectionName.trim() || form.host.trim();
-        const saved = await saveConnection(
+    } catch {
+      // Error toast already shown; keep the form open.
+      return;
+    }
+    if (result) {
+      const bookmarkName = connectionName.trim() || form.host.trim();
+      let saved: SavedConnection;
+      try {
+        saved = await saveConnection(
           bookmarkName,
           form,
           rememberPassword,
           result.os_id,
           result.os_name,
         );
-        const ids = useSessionStore.getState().savedConnections.map((item) => item.id);
-        if (!ids.includes(saved.id)) ids.push(saved.id);
-        useEntityLayoutStore.getState().placeEntity(
-          "hosts",
-          ids,
-          saved.id,
-          hostGroupId,
-          (ordered) => void reorderSavedConnections(ordered),
-          t("shell:entityUngrouped"),
-        );
+      } catch (err) {
+        useToastStore
+          .getState()
+          .pushToast(t("connection:toastSaveHostFailed", { error: formatAppError(err) }), false);
+        return;
       }
-      closeSshForm();
-      afterSuccessfulConnect(true);
-    } catch {
-      // Error toast already shown; keep the form open.
+      const ids = useSessionStore.getState().savedConnections.map((item) => item.id);
+      if (!ids.includes(saved.id)) ids.push(saved.id);
+      useEntityLayoutStore.getState().placeEntity(
+        "hosts",
+        ids,
+        saved.id,
+        hostGroupId,
+        (ordered) => void reorderSavedConnections(ordered),
+        t("shell:entityUngrouped"),
+      );
     }
+    closeSshForm();
+    afterSuccessfulConnect(true);
   };
 
   const handleSavedConnect = async (saved: SavedConnection, openDesktop = false) => {

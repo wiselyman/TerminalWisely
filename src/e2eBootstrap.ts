@@ -19,6 +19,7 @@ import {
   __e2eSetPandocFormats,
   __e2eLastPandocImport,
   __e2eFailNextLocalWrite,
+  __e2eFailNextSaveConnection,
   __e2eFailNextLocalRead,
   __e2eLocalText,
   __e2eSeedLocalText,
@@ -116,6 +117,7 @@ export interface TwE2eApi {
   getLastPandocImport: () => Record<string, unknown> | null;
   getMarkWiselyDocument: (path: string) => { text: string } | null;
   failNextLocalWrite: () => void;
+  failNextSaveConnection: () => void;
   failNextLocalRead: () => void;
   getLocalText: (path: string) => string | null;
   seedLocalText: (path: string, text: string) => void;
@@ -570,6 +572,7 @@ export function runE2eBootstrap(): void {
     getMarkWiselyDocument: (path) => useMarkWiselyStore.getState().getDocuments("local").find((document) => document.path === path) ?? null,
     openEditorWiselyDocument: async (path, target) => { const activeTarget = target ?? useDesktopStore.getState().target ?? { kind: "local" as const }; useDesktopStore.getState().launchApp("filewisely"); await useEditorWiselyStore.getState().open(activeTarget, path); },
     failNextLocalWrite: __e2eFailNextLocalWrite,
+    failNextSaveConnection: __e2eFailNextSaveConnection,
     failNextLocalRead: __e2eFailNextLocalRead,
     getLocalText: __e2eLocalText,
     seedLocalText: __e2eSeedLocalText,

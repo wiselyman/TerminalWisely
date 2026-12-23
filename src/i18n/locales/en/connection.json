@@ -21,5 +21,6 @@
   "fieldPassphrase": "Passphrase (optional)",
   "submitConnect": "Connect",
   "submitSave": "Save",
-  "toastBookmarkUpdated": "Bookmark updated"
+  "toastBookmarkUpdated": "Bookmark updated",
+  "toastSaveHostFailed": "Connected, but the host was not saved: {{error}}"
 }

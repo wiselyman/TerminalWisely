@@ -79,6 +79,7 @@ function wrapApi(page: Page): TwE2eApi {
     getLastPandocImport: () => call("getLastPandocImport") as Promise<Record<string, unknown> | null>,
     getMarkWiselyDocument: (path) => call("getMarkWiselyDocument", path) as Promise<{ text: string } | null>,
     failNextLocalWrite: () => call("failNextLocalWrite"),
+    failNextSaveConnection: () => call("failNextSaveConnection"),
     failNextLocalRead: () => call("failNextLocalRead"),
     getLocalText: (path) => call("getLocalText", path) as Promise<string | null>,
     seedLocalText: (path, text) => call("seedLocalText", path, text) as Promise<void>,

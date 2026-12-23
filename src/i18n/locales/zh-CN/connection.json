@@ -21,5 +21,6 @@
   "fieldPassphrase": "私钥口令（可选）",
   "submitConnect": "连接",
   "submitSave": "保存",
-  "toastBookmarkUpdated": "书签已更新"
+  "toastBookmarkUpdated": "书签已更新",
+  "toastSaveHostFailed": "已连接，但主机没有保存：{{error}}"
 }

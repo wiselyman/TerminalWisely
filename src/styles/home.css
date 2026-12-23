@@ -417,6 +417,15 @@
   background: var(--tw-bg);
 }
 
+/* Home has no status bar; toasts must still be readable over open dialogs (36000). */
+.home-toasts {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 36100;
+  display: flex;
+}
+
 @media (max-width: 900px) {
   .home-local-chat {
     grid-template-columns: minmax(280px, 1fr) 8px minmax(320px, 1fr) !important;

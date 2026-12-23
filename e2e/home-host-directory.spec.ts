@@ -112,6 +112,36 @@ test.describe("Home host directory", () => {
     await expectQuick(page.locator(".connection-form input").first()).toBeVisible();
   });
 
+  test("a new host from Home is saved and shows up as a host card", async ({ page }) => {
+    await page.getByTestId("home-add-host").click();
+    const form = page.locator(".connection-form");
+    await form.getByLabel("Host").fill("10.20.30.40");
+    await form.getByLabel("Username").fill("ops");
+    await form.getByLabel("Password", { exact: true }).fill("pw");
+    await form.getByRole("button", { name: "Connect" }).click();
+    await expectQuick(form).toHaveCount(0);
+
+    await page.getByTestId("home-directory-button").click();
+    await expectQuick(
+      page.locator('[data-testid^="home-host-card-"]').filter({ hasText: "10.20.30.40" }),
+    ).toBeVisible();
+  });
+
+  test("a new host that connects but cannot be saved says so and keeps the form", async ({ page }) => {
+    const api = await twE2e(page);
+    await api.failNextSaveConnection();
+    await page.getByTestId("home-add-host").click();
+    const form = page.locator(".connection-form");
+    await form.getByLabel("Host").fill("10.20.30.41");
+    await form.getByLabel("Username").fill("ops");
+    await form.getByLabel("Password", { exact: true }).fill("pw");
+    await form.getByRole("button", { name: "Connect" }).click();
+
+    await expectQuick(page.getByText(/Connected, but the host was not saved: .*could not read the secret file/)).toBeVisible();
+    await expectQuick(form).toBeVisible();
+    await expectQuick(form.getByLabel("Host")).toHaveValue("10.20.30.41");
+  });
+
   test("Local Desktop chrome button opens without creating an SSH session", async ({ page }) => {
     const api = await twE2e(page);
     const before = await api.getCreateSshCallCount();

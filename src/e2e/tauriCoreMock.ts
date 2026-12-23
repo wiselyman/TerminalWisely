@@ -56,6 +56,7 @@ let pandocInputFormats: string[] = [];
 let pandocOutputFormats: string[] = [];
 let lastPandocImport: Record<string, unknown> | null = null;
 let failNextLocalWrite = false;
+let failNextSaveConnection = false;
 let createdRemotePaths: string[] = [];
 let createdRemoteSizes = new Map<string, number>();
 const E2E_MAX_BINARY_PREVIEW_BYTES = 200 * 1024 * 1024;
@@ -97,6 +98,7 @@ export function __e2eResetMocks() {
   pandocOutputFormats = [];
   lastPandocImport = null;
   failNextLocalWrite = false;
+  failNextSaveConnection = false;
   createdRemotePaths = [];
   createdRemoteSizes = new Map();
   localFsEntries = e2eLocalDir.map((entry) => ({ ...entry }));
@@ -169,6 +171,10 @@ export function __e2eLastPandocImport() {
 
 export function __e2eFailNextLocalWrite() {
   failNextLocalWrite = true;
+}
+
+export function __e2eFailNextSaveConnection() {
+  failNextSaveConnection = true;
 }
 
 export function __e2eLocalText(path: string) {
@@ -287,6 +293,36 @@ const handlers: Record<string, (args: InvokeArgs) => unknown | Promise<unknown>>
   get_update_target: () => "e2e",
   get_default_download_dir: () => "/tmp",
   get_saved_connections: () => e2eSavedConnections,
+  save_connection: (args) => {
+    if (failNextSaveConnection) {
+      failNextSaveConnection = false;
+      throw new Error("could not read the secret file");
+    }
+    const { name, request, rememberPassword } = args as {
+      name: string;
+      request: Record<string, unknown>;
+      rememberPassword?: boolean;
+    };
+    const host = String(request.host ?? "");
+    const port = Number(request.port ?? 22);
+    const username = String(request.username ?? "");
+    const existing = e2eSavedConnections.find(
+      (saved) => saved.host === host && saved.port === port && saved.username === username,
+    );
+    const saved: SavedConnection = {
+      id: existing?.id ?? `e2e-saved-${e2eSavedConnections.length + 1}`,
+      name,
+      host,
+      port,
+      username,
+      auth_method: request.auth_method === "privatekey" ? "privatekey" : "password",
+      has_password: Boolean(rememberPassword && request.password) || Boolean(existing?.has_password),
+    };
+    e2eSavedConnections = existing
+      ? e2eSavedConnections.map((item) => (item.id === saved.id ? saved : item))
+      : [...e2eSavedConnections, saved];
+    return saved;
+  },
   update_saved_connection: (args) => {
     const { id, name, request } = args as { id: string; name: string; request: Record<string, unknown> };
     e2eSavedConnections = e2eSavedConnections.map((saved) => saved.id === id ? {
