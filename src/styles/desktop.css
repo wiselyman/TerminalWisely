@@ -1522,6 +1522,7 @@
   box-sizing: border-box;
   /* Same-color inset so glyphs don't hug the pane; no extra border/chrome. */
   padding: 8px 12px;
+  background: var(--tw-terminal-bg);
 }
 
 .tw-terminal-host {

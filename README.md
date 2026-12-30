@@ -6,7 +6,7 @@
 
 **English** | [中文](./README.zh-CN.md)
 
-**Current version: 0.1.7** · **Latest release: [Download the latest version](https://github.com/wiselyman/TerminalWisely/releases/latest)**
+**Current version: 0.1.8** · **Latest release: [Download the latest version](https://github.com/wiselyman/TerminalWisely/releases/latest)**
 
 **AI ops, a desktop-style remote Linux, and one Workbench for files.** Connect SSH hosts, work on the host as if it had a desktop, talk to AI on the same session, and open remote files for edit or preview without leaving the app.
 
@@ -64,6 +64,10 @@ Click a saved host. The workspace becomes that machine’s desktop. Sidebar and 
 
 **Home:** host directory launcher; Local Desktop is the first pinned tab with Terminal, AI Local, and Workbench (native Files / browser / process tools are not duplicated).
 
+**Folder shortcuts:** right-click a folder in Files or Workbench and choose **Add to Desktop**. Each local or SSH desktop keeps its own shortcuts. An SSH desktop keeps them with that host across reconnects.
+
+**Files list:** Name, Kind, and Date Last Opened. Click a header cell to sort. Reopen a directory or expand a folder again to list it again.
+
 <p align="center">
   <img src="./docs/images/v015-04-desktop.jpg" alt="Figure 4 — Host desktop" width="920" />
 </p>
@@ -79,7 +83,7 @@ Workbench (product id FileWisely) is the single file workspace on Home and SSH D
 
 **Edit** — text, Markdown (WYSIWYG + source), and common source files with syntax highlighting, find/replace, and autosave.
 
-**Preview** — PDF, images, and Office (Word / Excel / PowerPoint).
+**Preview** — PDF, images, and Office (Word / Excel / PowerPoint). On an image, Previous image and Next image step through the other images in the same folder.
 
 Local files use the Home filesystem; remote files use the SSH session you already have.
 

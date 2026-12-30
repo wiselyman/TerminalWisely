@@ -111,23 +111,38 @@ export function isChatScrollGeometryReady(
   return el.clientHeight >= minClientHeightPx && el.scrollHeight > 0;
 }
 
-/** Wheel / touch clears stick — but ignore trackpad noise while force-following. */
-export const STREAM_WHEEL_RELEASE_DELTA_PX = 48;
+/** Distance from the bottom that still counts as following the latest line. */
+export const CHAT_FOLLOW_BAND_PX = 120;
 
+/**
+ * A non-zero wheel is user intent, including a small trackpad tick.
+ * Whether that tick releases follow is decided after scroll, from the
+ * distance to the bottom — not from a single-event pixel gate.
+ */
 export function shouldClearStickOnUserIntent(opts?: {
   deltaY?: number;
   forceFollow?: boolean;
 }): boolean {
-  const abs = Math.abs(opts?.deltaY ?? 0);
-  if (opts?.forceFollow) {
-    // Tiny inertia / layout-induced wheel must not abandon a long table stream.
-    return abs >= STREAM_WHEEL_RELEASE_DELTA_PX;
-  }
-  // Still ignore pure zero-delta noise when deltaY is provided.
   if (opts && "deltaY" in opts) {
-    return abs >= 4;
+    return Math.abs(opts.deltaY ?? 0) > 0;
   }
   return true;
+}
+
+/** User scrolled, and the viewport is no longer in the follow band. */
+export function shouldReleaseChatFollow(opts: {
+  userScrollIntent: boolean;
+  nearBottom: boolean;
+}): boolean {
+  return opts.userScrollIntent && !opts.nearBottom;
+}
+
+/** Only a run that starts from idle pulls the transcript back to the bottom. */
+export function shouldResumeChatFollowOnRunStart(opts: {
+  busy: boolean;
+  wasBusy: boolean;
+}): boolean {
+  return opts.busy && !opts.wasBusy;
 }
 
 /** Programmatic pin fires scroll — those must not rewrite stick. */
@@ -423,4 +438,4 @@ export function shouldParkChatScrollerAtBottom(opts: {
 }
 
 /** Stamp so builds can verify this scroll model is loaded. */
-export const AI_CHAT_SCROLL_FIX_ID = "2026-09-23-table-stream" as const;
+export const AI_CHAT_SCROLL_FIX_ID = "2026-12-29-ordinary-follow" as const;

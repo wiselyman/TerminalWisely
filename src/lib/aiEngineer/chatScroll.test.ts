@@ -13,6 +13,8 @@ import {
   scrollTopAfterViewportResize,
   scrollTopForAiFiberReveal,
   shouldClearStickOnUserIntent,
+  shouldReleaseChatFollow,
+  shouldResumeChatFollowOnRunStart,
   shouldForceChatFollow,
   shouldForceStickOnChatOpen,
   shouldHoldChatScrollForComposerChrome,
@@ -154,10 +156,13 @@ describe("chatScroll stream-follow model", () => {
     expect(shouldClearStickOnUserIntent()).toBe(true);
     expect(
       shouldClearStickOnUserIntent({ deltaY: -12, forceFollow: true }),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       shouldClearStickOnUserIntent({ deltaY: -80, forceFollow: true }),
     ).toBe(true);
+    expect(shouldClearStickOnUserIntent({ deltaY: 0, forceFollow: true })).toBe(
+      false,
+    );
     expect(shouldClearStickOnUserIntent({ deltaY: -12 })).toBe(true);
     expect(
       shouldUpdateStickFromScrollEvent({
@@ -270,9 +275,33 @@ describe("chatScroll stream-follow model", () => {
     ).toEqual({ action: "pin", scrollTop: 1600 });
   });
 
-  it("exposes sync-md fix id", () => {
-    expect(AI_CHAT_SCROLL_FIX_ID).toBe("2026-09-23-table-stream");
+  it("exposes ordinary-follow fix id", () => {
+    expect(AI_CHAT_SCROLL_FIX_ID).toBe("2026-12-29-ordinary-follow");
     expect(RUN_SETTLE_FOLLOW_MS).toBeGreaterThanOrEqual(6000);
+  });
+
+  it("releases follow only after a user scroll leaves the bottom band", () => {
+    expect(
+      shouldReleaseChatFollow({ userScrollIntent: true, nearBottom: false }),
+    ).toBe(true);
+    expect(
+      shouldReleaseChatFollow({ userScrollIntent: true, nearBottom: true }),
+    ).toBe(false);
+    expect(
+      shouldReleaseChatFollow({ userScrollIntent: false, nearBottom: false }),
+    ).toBe(false);
+  });
+
+  it("resumes follow when a run starts, not when a bubble restarts", () => {
+    expect(shouldResumeChatFollowOnRunStart({ busy: true, wasBusy: false })).toBe(
+      true,
+    );
+    expect(shouldResumeChatFollowOnRunStart({ busy: true, wasBusy: true })).toBe(
+      false,
+    );
+    expect(
+      shouldResumeChatFollowOnRunStart({ busy: false, wasBusy: true }),
+    ).toBe(false);
   });
 
   it("stream follow uses stick or remembered near-bottom", () => {

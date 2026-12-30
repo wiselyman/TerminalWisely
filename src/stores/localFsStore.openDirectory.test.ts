@@ -69,6 +69,45 @@ describe("localFsStore.openDirectory / navigation", () => {
     expect(invoke).toHaveBeenCalledTimes(1);
   });
 
+  it("reopening a cached directory lists it again", async () => {
+    const { useLocalFsStore } = await import("./localFsStore");
+    useLocalFsStore.setState({
+      open: true,
+      sessionId: "s1",
+      rootPath: "/home/u",
+      rootLabel: "~",
+      childrenCache: {
+        "/home/u": [{ name: "docs", path: "/home/u/docs", kind: "directory" }],
+      },
+      expandedPaths: ["/home/u"],
+      loadingPaths: [],
+      loadingRoot: false,
+      error: null,
+      showHidden: false,
+      contentsPath: "/home/u/docs",
+      contentsHistory: ["/home/u"],
+      selectedPath: null,
+      selectedPaths: [],
+      selectionAnchor: null,
+    });
+
+    invoke.mockResolvedValueOnce({
+      path: "/home/u",
+      entries: [
+        { name: "docs", path: "/home/u/docs", kind: "directory" },
+        { name: "added-later.txt", path: "/home/u/added-later.txt", kind: "file" },
+      ],
+    });
+
+    await useLocalFsStore.getState().openDirectory("/home/u");
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(useLocalFsStore.getState().childrenCache["/home/u"]?.map((entry) => entry.name)).toEqual([
+      "docs",
+      "added-later.txt",
+    ]);
+  });
+
   it("goBack restores previous contentsPath without re-pushing history", async () => {
     const { useLocalFsStore } = await import("./localFsStore");
     useLocalFsStore.setState({
@@ -94,12 +133,24 @@ describe("localFsStore.openDirectory / navigation", () => {
       selectionAnchor: "/home/u/docs",
     });
 
+    invoke.mockResolvedValueOnce({
+      path: "/home/u",
+      entries: [
+        { name: "docs", path: "/home/u/docs", kind: "directory" },
+        { name: "added-later.txt", path: "/home/u/added-later.txt", kind: "file" },
+      ],
+    });
+
     await useLocalFsStore.getState().goBack();
 
     const state = useLocalFsStore.getState();
     expect(state.contentsPath).toBe("/home/u");
     expect(state.contentsHistory).toEqual([]);
-    expect(invoke).not.toHaveBeenCalled();
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(state.childrenCache["/home/u"]?.map((entry) => entry.name)).toEqual([
+      "docs",
+      "added-later.txt",
+    ]);
   });
 
   it("goUp opens parent directory", async () => {
@@ -126,11 +177,17 @@ describe("localFsStore.openDirectory / navigation", () => {
       selectionAnchor: "/home/u",
     });
 
+    invoke.mockResolvedValueOnce({
+      path: "/home",
+      entries: [{ name: "u", path: "/home/u", kind: "directory" }],
+    });
+
     await useLocalFsStore.getState().goUp();
 
     const state = useLocalFsStore.getState();
     expect(state.contentsPath).toBe("/home");
     expect(state.contentsHistory).toEqual(["/home/u"]);
+    expect(invoke).toHaveBeenCalledTimes(1);
   });
 
   it("loads local directories without creating or invoking an SSH session", async () => {
@@ -162,6 +219,47 @@ describe("localFsStore.openDirectory / navigation", () => {
     });
     expect(invoke.mock.calls[0][0]).not.toBe("list_remote_directory");
     expect(useLocalFsStore.getState().contentsPath).toBe("/Users/test/Downloads");
+  });
+
+  it("expanding a cached folder lists it again", async () => {
+    const { useLocalFsStore } = await import("./localFsStore");
+    useLocalFsStore.setState({
+      open: true,
+      sessionId: "s1",
+      rootPath: "/home/u",
+      rootLabel: "~",
+      childrenCache: {
+        "/home/u": [{ name: "docs", path: "/home/u/docs", kind: "directory" }],
+        "/home/u/docs": [{ name: "old.txt", path: "/home/u/docs/old.txt", kind: "file" }],
+      },
+      expandedPaths: ["/home/u"],
+      loadingPaths: [],
+      loadingRoot: false,
+      error: null,
+      showHidden: false,
+      contentsPath: "/home/u",
+      contentsHistory: [],
+      selectedPath: null,
+      selectedPaths: [],
+      selectionAnchor: null,
+    });
+
+    invoke.mockResolvedValueOnce({
+      path: "/home/u/docs",
+      entries: [
+        { name: "old.txt", path: "/home/u/docs/old.txt", kind: "file" },
+        { name: "added-inside.txt", path: "/home/u/docs/added-inside.txt", kind: "file" },
+      ],
+    });
+
+    await useLocalFsStore.getState().toggleDirectory("/home/u/docs");
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(useLocalFsStore.getState().expandedPaths).toContain("/home/u/docs");
+    expect(useLocalFsStore.getState().childrenCache["/home/u/docs"]?.map((entry) => entry.name)).toEqual([
+      "old.txt",
+      "added-inside.txt",
+    ]);
   });
 
   it("setViewMode persists to localStorage", async () => {

@@ -61,6 +61,8 @@ import {
   scrollTopAfterContentHeightChange,
   scrollTopAfterViewportResize,
   shouldClearStickOnUserIntent,
+  shouldReleaseChatFollow,
+  shouldResumeChatFollowOnRunStart,
   shouldForceChatFollow,
   shouldFollowChatOnViewportResize,
   shouldFollowChatTranscript,
@@ -1110,6 +1112,9 @@ export function AiEngineerPanel({
   const busyFollowRef = useRef(false);
   /** User wheeled/touched away during this run — do not auto-regrab follow. */
   const userReleasedFollowRef = useRef(false);
+  /** Wheel/touch happened; the following scroll event decides release. */
+  const userScrollIntentUntilRef = useRef(0);
+  const wasBusyRef = useRef(false);
   /** After busy→idle: keep forcing pin while images/markdown settle. */
   const settleFollowUntilRef = useRef(0);
   /** Near-bottom intent remembered BEFORE maximize can yank scrollTop. */
@@ -1801,12 +1806,24 @@ export function AiEngineerPanel({
   }, [streamPinKey, open, ready, busy, hasStreamingAssistant]);
 
   // New agent run: re-enable auto-follow. Run end: settle window for late images.
+  // A bubble ending and restarting inside the same run must not undo a reader
+  // who already scrolled away.
   useEffect(() => {
-    if (busy || hasStreamingAssistant) {
+    const started = shouldResumeChatFollowOnRunStart({
+      busy,
+      wasBusy: wasBusyRef.current,
+    });
+    wasBusyRef.current = busy;
+    if (started) {
       userReleasedFollowRef.current = false;
-      if (busy) settleFollowUntilRef.current = 0;
+      settleFollowUntilRef.current = 0;
       stickToBottomRef.current = true;
       rememberedNearBottomRef.current = true;
+      pinChatToBottom();
+      return;
+    }
+    if (busy || hasStreamingAssistant) {
+      if (busy) settleFollowUntilRef.current = 0;
       return;
     }
     if (userReleasedFollowRef.current) return;
@@ -1862,15 +1879,7 @@ export function AiEngineerPanel({
     if (!open || !ready) return;
     const el = messagesRef.current;
     if (!el) return;
-    const clearStickFromIntent = (deltaY?: number) => {
-      if (
-        !shouldClearStickOnUserIntent({
-          deltaY,
-          forceFollow: isForceChatFollow(),
-        })
-      ) {
-        return;
-      }
+    const releaseFollow = () => {
       openFollowUntilRef.current = 0;
       settleFollowUntilRef.current = 0;
       chromeLockUntilRef.current = 0;
@@ -1882,15 +1891,38 @@ export function AiEngineerPanel({
       freezeScrollTopRef.current = el.scrollTop;
     };
     const onWheel = (event: WheelEvent) => {
-      clearStickFromIntent(event.deltaY);
+      if (
+        !shouldClearStickOnUserIntent({
+          deltaY: event.deltaY,
+          forceFollow: isForceChatFollow(),
+        })
+      ) {
+        return;
+      }
+      userScrollIntentUntilRef.current = Date.now() + 180;
     };
     const onTouchMove = () => {
-      // Touch has no deltaY here — treat as intentional while not force-following;
-      // while force-following require a second deliberate gesture via scroll distance.
-      if (isForceChatFollow()) return;
-      clearStickFromIntent(48);
+      userScrollIntentUntilRef.current = Date.now() + 180;
     };
     const onScroll = () => {
+      if (Date.now() < userScrollIntentUntilRef.current) {
+        // Release as soon as the user leaves the bottom. The wider 120px band
+        // only decides when a downward scroll has returned to following.
+        const leftBottom = !isChatNearBottom(el, 8);
+        if (
+          shouldReleaseChatFollow({
+            userScrollIntent: true,
+            nearBottom: !leftBottom,
+          })
+        ) {
+          releaseFollow();
+        } else if (isChatNearBottom(el)) {
+          stickToBottomRef.current = true;
+          rememberedNearBottomRef.current = true;
+          userReleasedFollowRef.current = false;
+        }
+        return;
+      }
       if (
         shouldHoldChatScrollForComposerChrome({
           withinChromeScrollLock: Date.now() < chromeLockUntilRef.current,

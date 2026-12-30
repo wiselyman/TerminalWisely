@@ -47,6 +47,7 @@ function wrapApi(page: Page): TwE2eApi {
     clearAiModelConfig: () => call("clearAiModelConfig") as Promise<void>,
     simulateAiBusy: () => call("simulateAiBusy"),
     finishSimulatedAiRun: () => call("finishSimulatedAiRun"),
+    pauseSimulatedAiStream: () => call("pauseSimulatedAiStream"),
     simulateStreamingAssistantGrow: (opts) =>
       call("simulateStreamingAssistantGrow", opts),
     getAiBusy: () => call("getAiBusy") as Promise<boolean>,

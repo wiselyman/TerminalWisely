@@ -1178,10 +1178,12 @@ function readStyles() {
     fail("ai.thinking-stall", "missing progress stall / FE idle abort");
   }
   if (
-    chatScroll.includes('AI_CHAT_SCROLL_FIX_ID = "2026-09-23-table-stream"') &&
+    chatScroll.includes('AI_CHAT_SCROLL_FIX_ID = "2026-12-29-ordinary-follow"') &&
     chatScroll.includes("OPEN_CHAT_FOLLOW_MS") &&
     chatScroll.includes("RUN_SETTLE_FOLLOW_MS") &&
-    chatScroll.includes("STREAM_WHEEL_RELEASE_DELTA_PX") &&
+    chatScroll.includes("CHAT_FOLLOW_BAND_PX") &&
+    chatScroll.includes("shouldReleaseChatFollow") &&
+    chatScroll.includes("shouldResumeChatFollowOnRunStart") &&
     chatScroll.includes("COMPOSER_CHROME_SCROLL_LOCK_MS") &&
     chatScroll.includes("isChatScrollGeometryReady") &&
     chatScroll.includes("scheduleComposerChromeScrollLock") &&
@@ -1264,7 +1266,7 @@ function readStyles() {
   } else {
     fail(
       "ai.chat-scroll-final",
-      "scroll chaos remnants or missing 2026-09-23-table-stream stamp",
+      "scroll chaos remnants or missing 2026-12-29-ordinary-follow stamp",
     );
   }
 
@@ -2079,18 +2081,23 @@ pass(
 
   const releaseNotes = read("RELEASE_NOTES.md");
   const changelog = read("CHANGELOG.md");
+  const releaseArchive018 = read("release-notes/v0.1.8.md").trim();
   const releaseArchive017 = read("release-notes/v0.1.7.md").trim();
   const releaseArchive016 = read("release-notes/v0.1.6.md").trim();
   const releaseArchive015 = read("release-notes/v0.1.5.md").trim();
   const releaseArchive014 = read("release-notes/v0.1.4.md").trim();
   const nextReleaseHeading = releaseNotes.indexOf("\n# ");
-  const release017 = (nextReleaseHeading >= 0 ? releaseNotes.slice(0, nextReleaseHeading) : releaseNotes).trim();
-  const changelogStart017 = changelog.indexOf("## [0.1.7]");
+  const release018 = (nextReleaseHeading >= 0 ? releaseNotes.slice(0, nextReleaseHeading) : releaseNotes).trim();
+  const changelogStart018 = changelog.indexOf("## [0.1.8]");
+  const changelogStart017 = changelog.indexOf("\n## [0.1.7]");
   const changelogStart016 = changelog.indexOf("\n## [0.1.6]");
   const changelogStart015 = changelog.indexOf("\n## [0.1.5]");
   const changelogStart014 = changelog.indexOf("\n## [0.1.4]");
+  const changelog018 = (changelogStart018 >= 0 && changelogStart017 > changelogStart018
+    ? changelog.slice(changelogStart018, changelogStart017)
+    : "").trim();
   const changelog017 = (changelogStart017 >= 0 && changelogStart016 > changelogStart017
-    ? changelog.slice(changelogStart017, changelogStart016)
+    ? changelog.slice(changelogStart017 + 1, changelogStart016)
     : "").trim();
   const changelog016 = (changelogStart016 >= 0 && changelogStart015 > changelogStart016
     ? changelog.slice(changelogStart016 + 1, changelogStart015)
@@ -2098,11 +2105,28 @@ pass(
   const changelog015 = (changelogStart015 >= 0 && changelogStart014 > changelogStart015
     ? changelog.slice(changelogStart015 + 1, changelogStart014)
     : "").trim();
+  const describes018 = (body) => body.includes("TerminalWisely")
+    && body.toLowerCase().includes("folder shortcut")
+    && body.toLowerCase().includes("last opened")
+    && body.toLowerCase().includes("image")
+    && body.includes("快捷方式")
+    && body.includes("上次打开")
+    && body.includes("图片");
   const describes017 = (body) => body.includes("TerminalWisely")
     && body.toLowerCase().includes("port forward")
     && body.toLowerCase().includes("settings")
     && body.includes("端口转发")
     && body.includes("设置");
+  const release018Aligned = release018.startsWith("# TerminalWisely v0.1.8")
+    && releaseArchive018 === release018
+    && changelog018.startsWith("## [0.1.8]")
+    && describes018(release018)
+    && describes018(changelog018);
+  if (release018Aligned) {
+    pass("docs.release-0.1.8", "0.1.8 notes describe desktop folder shortcuts, Files columns, and Workbench image stepping");
+  } else {
+    fail("docs.release-0.1.8", "0.1.8 notes must cover folder shortcuts, Files columns, and image stepping (EN+ZH)");
+  }
   const describes016 = (body) => body.includes("TerminalWisely")
     && body.includes("Workbench")
     && body.includes("connect")
@@ -2115,15 +2139,14 @@ pass(
     && body.includes("FileWisely")
     && body.includes("TW")
     && body.includes("磨砂");
-  const release017Aligned = release017.startsWith("# TerminalWisely v0.1.7")
-    && releaseArchive017 === release017
+  const release017Aligned = releaseArchive017.startsWith("# TerminalWisely v0.1.7")
     && changelog017.startsWith("## [0.1.7]")
-    && describes017(release017)
+    && describes017(releaseArchive017)
     && describes017(changelog017);
   if (release017Aligned) {
-    pass("docs.release-0.1.7", "0.1.7 notes describe port forward, Home settings, and host monitoring fixes");
+    pass("docs.release-0.1.7", "0.1.7 archive still describes port forward, Home settings, and host monitoring fixes");
   } else {
-    fail("docs.release-0.1.7", "0.1.7 notes must cover port forward and Home settings (EN+ZH)");
+    fail("docs.release-0.1.7", "0.1.7 archive must cover port forward and Home settings (EN+ZH)");
   }
   const release016Aligned = releaseArchive016.startsWith("# TerminalWisely v0.1.6")
     && changelog016.startsWith("## [0.1.6]")
@@ -2156,6 +2179,22 @@ pass(
     pass("docs.release-0.1.4", "0.1.4 archive still describes FileWisely as the only file workspace");
   } else {
     fail("docs.release-0.1.4", "0.1.4 archive must describe FileWisely and keep older editor names out of open-file instructions");
+  }
+}
+
+{
+  const lib = read("src-tauri/src/lib.rs");
+  const titlebar = exists("src-tauri/src/macos_titlebar.rs")
+    ? read("src-tauri/src/macos_titlebar.rs")
+    : "";
+  if (
+    lib.includes("macos_titlebar::install_titlebar_click_delivery") &&
+    titlebar.includes("_opaqueRectForWindowMoveWhenInTitlebar") &&
+    titlebar.includes("FullSizeContentView")
+  ) {
+    pass("macos.titlebar-click", "custom titlebar claims click delivery");
+  } else {
+    fail("macos.titlebar-click", "macOS titlebar click delivery is not installed");
   }
 }
 

@@ -46,7 +46,7 @@ test.describe("AI chat scroll on maximize", () => {
       };
     });
     expect(before.scrollTop).toBeGreaterThan(100);
-    expect(before.fix).toBe("2026-09-23-table-stream");
+    expect(before.fix).toBe("2026-12-29-ordinary-follow");
 
     // Let any pin-ignore window expire before resize.
     await page.waitForTimeout(200);
@@ -92,7 +92,7 @@ test.describe("AI chat scroll on maximize", () => {
         ?.getAttribute("data-scroll-fix"),
     }));
     expect(before.dist).toBeLessThanOrEqual(120);
-    expect(before.fix).toBe("2026-09-23-table-stream");
+    expect(before.fix).toBe("2026-12-29-ordinary-follow");
 
     await page.setViewportSize({ width: 1400, height: 900 });
     await page.waitForTimeout(450);
@@ -141,7 +141,7 @@ test.describe("AI chat scroll on maximize", () => {
         ?.getAttribute("data-scroll-fix"),
     }));
     expect(before.dist).toBeLessThanOrEqual(120);
-    expect(before.fix).toBe("2026-09-23-table-stream");
+    expect(before.fix).toBe("2026-12-29-ordinary-follow");
 
     // Simulate native maximize yank WITHOUT wheel (user did not leave bottom).
     await scroller.evaluate((el) => {
@@ -372,7 +372,7 @@ test.describe("AI composer chrome keeps chat scroll", () => {
         ?.getAttribute("data-scroll-fix"),
     }));
     expect(before.dist).toBeLessThanOrEqual(120);
-    expect(before.fix).toBe("2026-09-23-table-stream");
+    expect(before.fix).toBe("2026-12-29-ordinary-follow");
 
     await page.getByTestId("ai-engineer-model-picker").click();
     await expect(page.getByTestId("ai-engineer-model-menu")).toBeVisible();
@@ -417,7 +417,7 @@ test.describe("AI composer chrome keeps chat scroll", () => {
     }
 
     await expect(
-      page.locator('[data-scroll-fix="2026-09-23-table-stream"]'),
+      page.locator('[data-scroll-fix="2026-12-29-ordinary-follow"]'),
     ).toHaveCount(1);
   });
 
@@ -485,6 +485,87 @@ test.describe("AI composer chrome keeps chat scroll", () => {
       await page.waitForTimeout(30);
     }
     expect(await api.getAiChatScrollDist()).toBeLessThanOrEqual(120);
+  });
+
+  test("small trackpad scrolls away from the bottom stay put while streaming", async ({
+    page,
+  }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.resetMocks();
+    await api.openSshTab();
+    await api.openAiChatForSsh();
+    await expect(page.getByTestId("ai-engineer-composer")).toBeVisible({
+      timeout: 20_000,
+    });
+
+    await api.simulateStreamingAssistantGrow({ reset: true, seedRows: 24 });
+    await page.waitForTimeout(80);
+
+    const scroller = page.locator(
+      ".ai-engineer-panel:not(.ai-engineer-panel-parked) .ai-engineer-messages",
+    );
+    for (let i = 0; i < 16; i++) {
+      await scroller.evaluate((el) => {
+        el.dispatchEvent(new WheelEvent("wheel", { deltaY: -12, bubbles: true }));
+        el.scrollTop = Math.max(0, el.scrollTop - 12);
+        el.dispatchEvent(new Event("scroll", { bubbles: true }));
+      });
+      await api.simulateStreamingAssistantGrow({ chunk: `\nsmall wheel ${i}` });
+      await page.waitForTimeout(20);
+    }
+
+    const held = await scroller.evaluate((el) => ({
+      top: el.scrollTop,
+      dist: el.scrollHeight - el.scrollTop - el.clientHeight,
+    }));
+    expect(held.dist).toBeGreaterThan(120);
+
+    await api.simulateStreamingAssistantGrow({
+      chunk: `\nstill reading ${"w".repeat(80)}`,
+    });
+    await page.waitForTimeout(80);
+    const after = await scroller.evaluate((el) => el.scrollTop);
+    expect(Math.abs(after - held.top)).toBeLessThanOrEqual(40);
+  });
+
+  test("a later bubble in the same run does not yank a reader back to the bottom", async ({
+    page,
+  }) => {
+    await gotoApp(page);
+    const api = await twE2e(page);
+    await api.resetMocks();
+    await api.openSshTab();
+    await api.openAiChatForSsh();
+    await expect(page.getByTestId("ai-engineer-composer")).toBeVisible({
+      timeout: 20_000,
+    });
+
+    await api.simulateStreamingAssistantGrow({ reset: true, seedRows: 24 });
+    await page.waitForTimeout(80);
+
+    const scroller = page.locator(
+      ".ai-engineer-panel:not(.ai-engineer-panel-parked) .ai-engineer-messages",
+    );
+    const held = await scroller.evaluate((el) => {
+      el.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true }));
+      el.scrollTop = Math.max(0, el.scrollTop - 240);
+      el.dispatchEvent(new Event("scroll", { bubbles: true }));
+      return el.scrollTop;
+    });
+    expect(held).toBeGreaterThan(100);
+
+    await api.pauseSimulatedAiStream();
+    await page.waitForTimeout(40);
+    await api.simulateStreamingAssistantGrow({ chunk: "\ncontinued after tool" });
+    await page.waitForTimeout(80);
+
+    const after = await scroller.evaluate((el) => ({
+      top: el.scrollTop,
+      dist: el.scrollHeight - el.scrollTop - el.clientHeight,
+    }));
+    expect(after.dist).toBeGreaterThan(120);
+    expect(Math.abs(after.top - held)).toBeLessThanOrEqual(40);
   });
 
   test("wheel away from bottom does not re-pin on stream growth", async ({
@@ -595,7 +676,7 @@ test.describe("AI chat open pins to bottom", () => {
           ?.getAttribute("data-scroll-fix"),
       };
     });
-    expect(after.fix).toBe("2026-09-23-table-stream");
+    expect(after.fix).toBe("2026-12-29-ordinary-follow");
     expect(after.dist).toBeLessThanOrEqual(120);
   });
 });

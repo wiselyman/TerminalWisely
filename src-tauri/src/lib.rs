@@ -1,5 +1,6 @@
 mod markdown_open;
 mod markdown_conversion;
+mod macos_titlebar;
 
 mod host;
 mod host_stats;
@@ -225,7 +226,10 @@ pub fn run() {
             app_menu::install(app)?;
             if let Some(window) = app.get_webview_window("main") {
                 #[cfg(target_os = "macos")]
-                apply_macos_window_effects(&window)?;
+                {
+                    apply_macos_window_effects(&window)?;
+                    macos_titlebar::install_titlebar_click_delivery(&window);
+                }
                 fit_window_to_monitor(&window);
                 // macOS effects / undecorated chrome can shift position; re-center after settle.
                 #[cfg(target_os = "macos")]

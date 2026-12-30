@@ -400,8 +400,6 @@ export const useLocalFsStore = create<LocalFsState>((set, get) => ({
       error: null,
     });
 
-    if (get().childrenCache[raw]) return;
-
     const loading = new Set(get().loadingPaths);
     loading.add(raw);
     set({ loadingPaths: [...loading] });
@@ -464,8 +462,6 @@ export const useLocalFsStore = create<LocalFsState>((set, get) => ({
 
     expanded.add(path);
     set({ expandedPaths: [...expanded] });
-
-    if (state.childrenCache[path]) return;
 
     const sessionId = state.sessionId;
     if (!sessionId) return;

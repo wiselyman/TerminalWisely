@@ -6,7 +6,7 @@
 
 [English](./README.md) | **中文**
 
-**当前版本：0.1.7** · **最新版本：[下载最新版本](https://github.com/wiselyman/TerminalWisely/releases/latest)**
+**当前版本：0.1.8** · **最新版本：[下载最新版本](https://github.com/wiselyman/TerminalWisely/releases/latest)**
 
 **AI 运维、桌面化远程 Linux、统一工作台。** 连接 SSH 主机，像用桌面一样操作远端，在同一会话里与 AI 协作，并在应用内编辑或预览远程文件。
 
@@ -64,6 +64,10 @@
 
 **Home：** 主机目录启动器；Local Desktop 固定为第一个标签，含 Terminal、AI Local 和工作台（本机已有文件 / 浏览器 / 进程工具，不在 Home Dock 重复）。
 
+**文件夹快捷方式：** 在文件或工作台里右键文件夹，选 **添加到桌面**。本机桌面和各 SSH 桌面各自保存快捷方式。SSH 桌面的快捷方式跟主机走，断开再连还在。
+
+**文件列表：** 名称、种类、上次打开日期。点表头整格即可排序。再次打开目录或再次展开文件夹时重新列出。
+
 <p align="center">
   <img src="./docs/images/v015-04-desktop.jpg" alt="图 4 — 主机桌面" width="920" />
 </p>
@@ -79,7 +83,7 @@
 
 **编辑** — 文本、Markdown（所见即所得 + 源码）、常见源码；语法高亮、查找替换、自动保存。
 
-**预览** — PDF、图片、Office（Word / Excel / PowerPoint）。
+**预览** — PDF、图片、Office（Word / Excel / PowerPoint）。看图片时可用「上一张」「下一张」切换同一文件夹里的其他图片。
 
 本机文件走 Home 文件系统；远程文件沿用当前 SSH 会话。
 

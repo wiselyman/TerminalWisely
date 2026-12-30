@@ -221,6 +221,16 @@ describe("Home host directory chrome", () => {
   });
 });
 
+describe("SSH terminal inset", () => {
+  const desktopCss = readFileSync(resolve(root, "src/styles/desktop.css"), "utf8");
+
+  it("paints the terminal padding with the same background as the canvas", () => {
+    const inner = desktopCss.match(/(?:^|\n)\.terminal-view-inner\s*\{([^}]*)\}/);
+    expect(inner?.[1] ?? "").toContain("padding: 8px 12px");
+    expect(inner?.[1] ?? "").toContain("background: var(--tw-terminal-bg)");
+  });
+});
+
 describe("desktop floating window radius", () => {
   const desktopCss = readFileSync(resolve(root, "src/styles/desktop.css"), "utf8");
   const filesCss = readFileSync(resolve(root, "src/styles/files.css"), "utf8");

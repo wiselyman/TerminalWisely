@@ -21,6 +21,35 @@ test.describe("SSH terminal workspace", () => {
     });
   });
 
+  test("terminal padding matches the canvas in both themes", async ({ page }) => {
+    const view = page.getByTestId("terminal-view");
+    await expect(view).toBeVisible({ timeout: 15_000 });
+
+    const colors = () =>
+      view.evaluate((element) => {
+        const inner = element.querySelector(".terminal-view-inner");
+        const canvas = element.querySelector(".xterm-scrollable-element");
+        if (!inner || !canvas) throw new Error("terminal canvas missing");
+        return {
+          padding: getComputedStyle(inner).backgroundColor,
+          canvas: getComputedStyle(canvas).backgroundColor,
+        };
+      });
+
+    const dark = await colors();
+    expect(dark.canvas).toBe("rgb(20, 24, 31)");
+    expect(dark.padding).toBe(dark.canvas);
+
+    if ((await page.locator("html").getAttribute("data-theme")) !== "light") {
+      await page.getByTestId("theme-switcher-trigger").click();
+      await page.getByTestId("theme-option-light").click();
+    }
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    const light = await colors();
+    expect(light.canvas).toBe("rgb(255, 255, 255)");
+    expect(light.padding).toBe(light.canvas);
+  });
+
   test("shows saved connections in the Home directory", async ({ page }) => {
     await page.getByTestId("home-directory-button").click();
     await expect(page.getByTestId("home-host-card-e2e-conn-1")).toBeVisible();

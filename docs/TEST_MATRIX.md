@@ -39,7 +39,7 @@
 |------|:----:|:----:|:----:|:---:|:----:|
 | 当前 UI 暗亮基线（Home / Hosts / AI 聊天与审批 / 文件 / 桌面 / 设置） | — | — | smoke | Playwright `ui-visual-baselines`（固定视口截图；Home 窄屏与键盘焦点） | ✓ |
 | Home 目录与 Local/SSH Desktop 工作区标签隔离（无 Hosts 左侧列表、无独立 Terminal 标签） | `homeDesktopTabs` | — | smoke | Playwright `app-shell` / `home-host-directory` / `home-local-terminal-chat` | ✓ |
-| 自定义标题栏 / 窗口控制 | — | — | smoke | — | ✓ |
+| 自定义标题栏 / 窗口控制（macOS 标题栏按钮第一次点击就生效） | Rust `macos_titlebar` | — | smoke `macos.titlebar-click` | — | ✓ |
 | 外层产品名 TerminalWisely（GitHub 安装包 / 系统文件对话框）；应用内文件台仍称 Workbench | `productBrandContract` | — | smoke `app.product-brand` | — | ✓ |
 | Home / Hosts 空间切换 | — | — | smoke | — | ✓ |
 | Home 主机目录（标题栏 Home 图标；Local Desktop 固定在 SSH 标签前；目录只列已保存 SSH Hosts 并沿用分组排序；工具栏左端主机总数 + New host/New group；New host 复用 SSH 创建表单；分组标题为密字号行与计数徽章，强调色仅 hover/focus/drop-into；空分组为虚线 `empty-state` 拖放区；卡片平整无玻璃阴影；紧凑页面留白；主机/分组编辑删除仅 hover/focus 时显示；分组支持新建改名删除，删除后主机归入 Ungrouped；整组区域可接收拖放） | `HomeHostDirectory.test` + `chromeContract.test` + `entityLayoutStore.test` + `managedEntityStore.test` | SSH 卡片沿用 `connectSaved` 与凭据提示；新建主机复用 ConnectionPanel 表单；主机编辑/删除复用 saved connection API | smoke `ui.home-host-directory` | **✓** `home-host-directory` Home/Local/SSH Desktop 打开切换、卡片编辑删除、分组增删、新建主机表单及全区域拖放/hover/focus/密字标题与平整卡片布局；视觉快照覆盖深色/浅色 Home 目录 | 0.1.3 |
@@ -63,7 +63,7 @@
 |------|:----:|:----:|:----:|:---:|:----:|
 | SSH 连接（密码/密钥） | Rust client | **SSH live** | — | **✓** | ✓ |
 | 保存连接 / 设备历史 | — | — | smoke | **✓** | ✓ |
-| xterm 终端渲染 | — | — | smoke | — | ✓ |
+| xterm 终端渲染（SSH / Desktop 终端内边距与画布同色，深色 `#14181f`、浅色 `#ffffff`） | `chromeContract.test` `SSH terminal inset` | — | smoke | **✓** `ssh-workspace` 深色与浅色下内边距与画布背景一致 | ✓ |
 | 断线重连 | — | **SSH live** | — | — | ✓ |
 | Tab 目录快捷方式 | — | — | smoke | — | ✓ |
 | OS 探测 (session metadata) | Rust probe | — | — | — | ✓ |
@@ -108,7 +108,7 @@
 |------|:----:|:----:|:----:|:---:|:----:|
 | Host Desktop 铺满工作区 + Dock（图标标题栏、Terminal / AI Linux 复用会话；标题栏 AI 退出桌面打开右侧聊天；新建主机弹层高于桌面；普通窗口可拖入 Dock 后方且 stage 内受限，Dock 半透明并覆盖窗口；任一内部 App 最大化时覆盖完整 TerminalWisely 内容区并隐藏外部导航/状态栏，还原后恢复；短窗口下 Dock 上方图标换列，EditorWisely 完整可见） | `workspacePanelSwitch` + `desktopStore` + `desktopSurfaceHost` + `desktopWindowFrame.test` | — | smoke `ui.host-desktop` | **✓** `host-desktop`：MarkWisely、Files、Processes 窗口边界/还原、SSH Files 穿入 Dock 与叠层命中、透明度、短窗口 EditorWisely 图标边界；`local-fs`：本机 Files 标题栏拖入 Dock 且 Dock 按钮可点击 | ✓ |
 | Dock → 文件管理器浮窗（含检索） | — | — | smoke | **✓** `local-fs` | ✓ |
-| Local Desktop Files / SSH Files Finder-SFTP 一致体验（树与列表/网格、搜索/排序、多选、名称/种类/上次打开日期列（表头整格可点排序、列间竖线分隔）、本机废纸篓；未知扩展名按受限内容识别文本；shebang/执行权限与 Python 通用回退决定右键运行入口；Files 浮窗标题和 Finder 式层级；侧栏无多余 Home 根行；Name 表头与图标列同 grid、分割条不露白缝） | `localFsApi.test` + `localFsStore.openDirectory.test` + `fileType.test` + `runShellScript.test` + `localTerminalCommandBridge.test` + `filesListChromeContract.test` + Rust `preview` / `fs_local` / `fs_remote` tests + `e2e/local-fs.spec.ts` | 本机 `list_local_directory` / bounded `read_local_file_prefix` / `trash_local_path` / persistent local terminal；SSH 当前会话 bounded `read_remote_file_prefix` / SFTP / `insert_terminal_command` | smoke Files wiring + no-agent-hardcoding | **✓** `local-fs` 本机与 SSH 操作；标题栏应用名、Files Dock 拖动、shebang 脚本命令引用与普通文本不展示运行入口 | 本机脚本交互需 Tauri 桌面运行时验证 |
+| Local Desktop Files / SSH Files Finder-SFTP 一致体验（树与列表/网格、搜索/排序、多选、名称/种类/上次打开日期列（表头整格可点排序、列间竖线分隔）、本机废纸篓；未知扩展名按受限内容识别文本；shebang/执行权限与 Python 通用回退决定右键运行入口；Files 浮窗标题和 Finder 式层级；侧栏无多余 Home 根行；Name 表头与图标列同 grid、分割条不露白缝；再次打开目录或再次展开文件夹时重新读取） | `localFsApi.test` + `localFsStore.openDirectory.test` + `fileType.test` + `runShellScript.test` + `localTerminalCommandBridge.test` + `filesListChromeContract.test` + Rust `preview` / `fs_local` / `fs_remote` tests + `e2e/local-fs.spec.ts` | 本机 `list_local_directory` / bounded `read_local_file_prefix` / `trash_local_path` / persistent local terminal；SSH 当前会话 bounded `read_remote_file_prefix` / SFTP / `insert_terminal_command` | smoke Files wiring + no-agent-hardcoding | **✓** `local-fs` 本机与 SSH 操作；标题栏应用名、Files Dock 拖动、shebang 脚本命令引用与普通文本不展示运行入口 | 本机脚本交互需 Tauri 桌面运行时验证 |
 | 文件列表 Name/Kind/Date Last Opened 表头可点击升降序；默认按展示日期从新到旧；目录优先、缺失日期置后 | `localFsSort.test` + `fileListKind.test` + `fileLastOpened.test` | — | — | **✓** `local-fs` Name/Kind/Date Last Opened 排序与 ARIA 状态 | ✓ |
 | 文件夹可添加到当前桌面快捷方式，本机与各 SSH 主机桌面分开；SSH 快捷方式按主机（`server_id`）保存，重连同一主机或重启后仍在；单击打开 Files 到该文件夹 | `desktopShortcutStore.test` + `desktopShortcutKey.test` + `desktopShortcutContract.test` + `localFsContextMenuGroups.test` | — | — | **✓** `local-fs` 本机快捷方式；`host-desktop` SSH 快捷方式隔离、移除、同主机新会话仍显示、另一台主机不显示 | ✓ |
 | Workbench 同一文件夹图片上一张/下一张；只有一张时不显示按钮 | `fileWiselyImageNav.test` | 本机 `list_local_directory`；SSH `list_remote_directory` | — | **✓** `host-desktop` 图片翻页与单图无按钮 | ✓ |
@@ -244,7 +244,7 @@
 | Shell script dump → act（粘贴 find/lsof 不当 truncated 续写） | `test_thinking_sanitize` + `test_stream_loop` | — | smoke | — | — |
 | 括号截断续写（路径+容量 `(12G)` 不当作句号） | `test_thinking_sanitize` ends_without… | — | smoke | — | — |
 | 截断续写越界（补句号后甩第二套总结 / 假应答 → 截断丢弃） | `test_thinking_sanitize` overshoot | loop trim | — | — | ✓ |
-| 聊天滚动（长表格流式：table-layout fixed；半截 table 行补齐；触控板微 wheel 不弃贴底；settle 8s；streaming assistant 强制 follow） | `chatScroll.test` + `stabilizeStreamingMarkdown.test` + Playwright `ai-chat-scroll-maximize`（含新一轮从历史中段开始） | — | smoke `ai.chat-scroll-final` | ✓ | — |
+| 聊天滚动（长表格流式：table-layout fixed；半截 table 行补齐；停在底部时跟随最新一行；触控板小幅上滚离开底部后停住，同一轮下一段输出不拽回；新一轮回答重新贴底；无滚轮的布局甩动仍贴回；settle 期间用户上滚不被拽回） | `chatScroll.test` + `stabilizeStreamingMarkdown.test` + Playwright `ai-chat-scroll-maximize`（含小幅上滚、同一轮下一段、新一轮从历史中段开始） | — | smoke `ai.chat-scroll-final` | ✓ | — |
 | 切换模型不甩滚动（async saveSettings 期间延长 chrome lock；resize RO 让路） | `chatScroll.test` + Playwright selecting model | — | smoke | ✓ | — |
 | 流式出字不卡顿（delta/tool 输出 rAF 合并；流式不写磁盘；落盘在 message/tool/结束） | `streamDeltaCoalesce.test` | — | smoke | — | — |
 | 只读探测 filter 无匹配（exit 1 + 空 stderr + 有 stdout → soft-ok，不标失败、不瞎重试） | `readProbeOutcome.test` + `test_read_probe_outcome` | — | smoke | — | — |

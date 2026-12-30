@@ -75,6 +75,8 @@ export interface TwE2eApi {
   /** Mark the live AI run as busy (no sidecar stream) for host-switch tests. */
   simulateAiBusy: () => void;
   finishSimulatedAiRun: () => void;
+  /** End the streaming bubble but keep the run busy, as a tool call does. */
+  pauseSimulatedAiStream: () => void;
   /**
    * Grow a streaming assistant bubble (seed tall history first). Used to verify
    * stick-to-bottom pins before paint during token growth.
@@ -293,6 +295,16 @@ async function clearAiModelConfig() {
     profiles: [],
     active_profile_id: "",
     agent_runtime: "builtin",
+  });
+}
+
+function pauseSimulatedAiStream() {
+  useAiEngineerStore.setState({
+    busy: true,
+    modelPhase: "thinking",
+    messages: useAiEngineerStore.getState().messages.map((message) =>
+      message.kind === "assistant" ? { ...message, streaming: false } : message,
+    ),
   });
 }
 
@@ -541,6 +553,7 @@ export function runE2eBootstrap(): void {
     clearAiModelConfig,
     simulateAiBusy,
     finishSimulatedAiRun,
+    pauseSimulatedAiStream,
     simulateStreamingAssistantGrow,
     getAiBusy,
     getAiChatScrollDist,

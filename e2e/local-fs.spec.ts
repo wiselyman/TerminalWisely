@@ -323,6 +323,19 @@ test.describe("Local FS panel", () => {
     await expect(page.getByTestId("host-file-manager-panel")).toBeVisible();
   });
 
+  test("returning to an SSH directory lists files added while it was closed", async ({ page }) => {
+    const api = await twE2e(page);
+    const panel = page.getByTestId("host-file-manager-panel");
+    await panel.locator('.local-fs-contents-item[data-path="/home/e2e/logs"]').dblclick();
+    await expect(panel.getByTestId("local-fs-path-breadcrumb")).toContainText("logs");
+
+    await api.seedRemotePath("/home/e2e/added-later.txt");
+    await expect(panel.locator('.local-fs-contents-item[data-path="/home/e2e/added-later.txt"]')).toHaveCount(0);
+
+    await panel.getByRole("button", { name: "Back" }).click();
+    await expect(panel.locator('.local-fs-contents-item[data-path="/home/e2e/added-later.txt"]')).toBeVisible();
+  });
+
   test("a local folder can be added to the desktop and opened from its shortcut", async ({ page }) => {
     const api = await twE2e(page);
     await api.openHome();
